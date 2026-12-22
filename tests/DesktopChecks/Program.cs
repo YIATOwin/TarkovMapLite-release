@@ -66,8 +66,10 @@ internal static class DesktopChecks
                 {
                     app = Open();
                     await Task.Delay(250);
-                    await Shell(app, output, shots, logs);
-                    if (args.FirstOrDefault() != "--shell")
+                    if (args.FirstOrDefault() == "--editor")
+                        _count += await EditorChecks.Run(app, output);
+                    else await Shell(app, output, shots, logs);
+                    if (args.FirstOrDefault() is not ("--shell" or "--editor"))
                     {
                         _count += await TaskChecks.Run(app, output);
                         _count += await MapChecks.Run(app, output);

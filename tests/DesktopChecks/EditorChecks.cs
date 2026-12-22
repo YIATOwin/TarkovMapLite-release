@@ -34,6 +34,7 @@ internal static class EditorChecks
             TarkovData.ReloadTaskOverrides();
             editor = new TaskEditorWindow
             {
+                Width = 1009, Height = 711,
                 ShowActivated = false,
                 ShowInTaskbar = false,
                 WindowStartupLocation = WindowStartupLocation.Manual,
@@ -138,12 +139,18 @@ internal static class EditorChecks
                 zone["f"]!.GetValue<int>() == canvas.CurrentFloor, "point lost map, floor or objective");
             Press(center, false);
             var to = center + new Vector(32, 17);
-            canvas.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, canvas, pointer, canvas, to, 2,
-                new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.Other), KeyModifiers.None));
+            var move = new PointerEventArgs(InputElement.PointerMovedEvent, canvas, pointer, canvas, to, 2,
+                new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.Other), KeyModifiers.None);
+            // Odd-sized viewports have a half-DIP center. Win32 snaps through screen
+            // pixels, so compare the saved center to the delivered pointer location.
+            var actual = move.GetPosition(canvas);
+            Check(Math.Max(Math.Abs(actual.X - to.X), Math.Abs(actual.Y - to.Y)) * editor.RenderScaling <= 1,
+                "pointer moved by more than one pixel per axis");
+            canvas.RaiseEvent(move);
             canvas.RaiseEvent(new PointerReleasedEventArgs(canvas, pointer, canvas, to, 3,
                 new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), KeyModifiers.None, MouseButton.Left));
             Call("Flush");
-            var expected = canvas.WorldAt(new PointF((float)to.X, (float)to.Y));
+            var expected = canvas.WorldAt(new PointF((float)actual.X, (float)actual.Y));
             var polygon = Patch()["zones"]![0]!["p"]!.AsArray();
             Check(Math.Abs(polygon.Average(v => v![0]!.GetValue<double>()) - expected.X) < .001 &&
                 Math.Abs(polygon.Average(v => v![1]!.GetValue<double>()) - expected.Y) < .001,
