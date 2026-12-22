@@ -195,7 +195,7 @@ internal sealed partial class MainWindow
         _taskPanel.Children.Add(_taskBrowserContent);
         _taskPanel.Children.Add(BuildTaskDrawer());
         _taskPanel.SizeChanged += (_, _) => LayoutTaskDrawer();
-        SizeChanged += OnTaskWindowResize;
+        if (Content is Control workspace) workspace.SizeChanged += OnTaskWindowResize;
         LayoutTaskDrawer();
         return _taskPanel;
     }

@@ -244,7 +244,8 @@ internal static class DesktopChecks
         app.Width = 770; app.Height = 540;
         await Save("narrow");
         Check(canvas.Bounds.Width > 300 && canvas.Bounds.Height > 300, "Narrow layout lost the map");
-        app.Width = 1280; app.Height = 800;
+        // Reproduce a small Windows CI monitor before the independent task layout tests.
+        app.Width = 1000; app.Height = 720;
         await Task.Delay(100);
     }
 }

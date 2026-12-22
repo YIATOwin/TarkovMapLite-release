@@ -55,8 +55,9 @@ internal static class TaskChecks
             owner.UpdateLayout();
             if (string.IsNullOrWhiteSpace(output)) return;
             Directory.CreateDirectory(output);
-            using var image = new RenderTargetBitmap(PixelSize.FromSize(owner.Bounds.Size, 1));
-            image.Render(owner);
+            var surface = (Control)owner.Content!;
+            using var image = new RenderTargetBitmap(PixelSize.FromSize(surface.Bounds.Size, 1));
+            image.Render(surface);
             image.Save(Path.Combine(output, name + ".png"));
         }
 
@@ -64,10 +65,15 @@ internal static class TaskChecks
         var map = canvas.Map!.Key;
         var layer = canvas.CurrentLayer;
         var size = owner.Bounds.Size;
+        // A hosted Windows VM may clamp top-level windows to a small virtual monitor.
+        // Exercise both actual content layouts independently of its maximum window width.
+        var workspace = (Control)owner.Content!;
+        var originalWidth = workspace.Width;
         var all = new TaskFilter { Region = "all", Status = -1 };
         try
         {
             Call("OpenSection", Section.Tasks);
+            workspace.Width = 1280;
             Call("SelectMap", "customs", false);
             Change(all);
             await Capture("task-list");
@@ -108,7 +114,8 @@ internal static class TaskChecks
             Check(phone.Items.Count > 0 && phone.Objectives.Any(x => x.Contains("信")) && response["wiki"]!.AsArray().Count > 0 &&
                 phone.TaskDestinations.Any(m => m.Key == "factory"), "objective, item, link or destination missing on phone");
             await Capture("task-cross-map");
-            Check(drawer.IsVisible && drawer.Bounds.X < 0 && drawer.Bounds.Width > 300 &&
+            Console.WriteLine($"Task layout: host {owner.Bounds.Size}, workspace {workspace.Bounds.Size}, drawer {drawer.Bounds}, map {canvas.Bounds}");
+            Check(Math.Abs(workspace.Bounds.Width - 1280) < 1 && drawer.IsVisible && drawer.Bounds.X < 0 && drawer.Bounds.Width > 300 &&
                 canvas.Parent is Grid mapView && Math.Abs(mapView.Margin.Right - drawer.Bounds.Width) < 1,
                 "wide side drawer obscured the map controls");
             Send("jumpTaskMap", "woods");
@@ -171,10 +178,11 @@ internal static class TaskChecks
             Call("SelectTask", storyId);
             Check(canvas.SelectedTaskId == storyId && canvas.ProjectedZones.Any(z => z.IsStory) &&
                 ReadPhone()["taskFilters"]!["showStory"]!.GetValue<bool>(), "story selection, coordinates or phone sync");
+            workspace.Width = 770;
             owner.Width = 770;
             owner.Height = 540;
             await Capture("task-compact");
-            Check(drawer.IsVisible && Math.Abs(drawer.Bounds.X) < 1 && list.Bounds.Height > 64 &&
+            Check(Math.Abs(workspace.Bounds.Width - 770) < 1 && drawer.IsVisible && Math.Abs(drawer.Bounds.X) < 1 && list.Bounds.Height > 64 &&
                 canvas.Bounds.Width > 300 && Field<Button>("_taskDrawerBack").IsVisible, "compact drawer placement");
             Patch("showStory", "false");
             Check(!canvas.ProjectedZones.Any(z => z.IsStory) && canvas.SelectedTaskId == null, "story markers survived opt-out");
@@ -185,6 +193,7 @@ internal static class TaskChecks
         {
             if (DoneZones.IsDone(Postman, "factory")) DoneZones.Toggle(Postman, "factory");
             if (File.Exists(donePath)) File.Delete(donePath);
+            workspace.Width = originalWidth;
             owner.Width = size.Width;
             owner.Height = size.Height;
             Call("CloseTaskDetails");

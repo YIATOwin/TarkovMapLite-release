@@ -65,7 +65,7 @@ internal sealed partial class MainWindow
         // Reserve map space alongside wide drawers so the floor and zoom controls remain
         // accessible. Compact windows reuse the task list viewport instead.
         var width = _taskPanel.Bounds.Width;
-        var wide = Bounds.Width >= 1060 && width > 0;
+        var wide = Content is Control workspace && workspace.Bounds.Width >= 1060 && width > 0;
         var margin = wide ? new Thickness(-width, -56, width, 0) : new Thickness(0);
         if (_taskDrawer.Margin != margin) _taskDrawer.Margin = margin;
         _taskDrawerBack.IsVisible = !wide;

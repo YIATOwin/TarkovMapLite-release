@@ -311,7 +311,7 @@ internal sealed partial class MainWindow
     {
         _taskSearchTimer.Stop();
         _taskDrawerHide.Stop();
-        SizeChanged -= OnTaskWindowResize;
+        if (Content is Control workspace) workspace.SizeChanged -= OnTaskWindowResize;
         ClearTaskThumbnails();
     }
 }
