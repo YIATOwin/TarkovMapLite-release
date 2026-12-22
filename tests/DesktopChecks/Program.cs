@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Text.Json;
 using TarkovMapLite;
 
-internal static class DesktopChecks
+internal static partial class DesktopChecks
 {
     private static int _count;
     static void Check(bool ok, string reason)
@@ -75,7 +75,9 @@ internal static class DesktopChecks
                         _count += await MapChecks.Run(app, output);
                         _count += await EditorChecks.Run(app, output);
                     }
+                    var overlay = Get<MiniMapWindow?>(app, "_miniWindow");
                     app.Close();
+                    if (overlay != null) Check(!overlay.IsVisible, "Overlay survived main shutdown");
                     Check(PlayerLocator.GetSetting("legacy-sentinel") == "保留旧偏好", "Unknown settings lost");
                     var saved = MapViewSettings.Load();
                     app = Open();
@@ -83,6 +85,7 @@ internal static class DesktopChecks
                     var canvas = Get<MapCanvas>(app, "_canvas");
                     Check(canvas.Map?.Key == saved.MapKey && canvas.CurrentLayer == saved.Layer, "Map/floor did not survive restart");
                     Check(Get<PlayerLocator>(app, "_player").Current == null, "Restart accepted an old screenshot");
+                    if (overlay != null) await CheckRestoredMiniMap(app);
                     Console.WriteLine($"PASS {_count} Avalonia checks");
                     rc = 0;
                 }
@@ -172,15 +175,18 @@ internal static class DesktopChecks
         await Save("reserve");
         Page(Section.Tasks);
         await Save("overview");
+        await OpenMiniMap(app, output);
         timer.Stop();
         var sample = "2026-11-09[13-27]_-120, -2, 50_0, 0, 0, 1_21.87 (0).png";
         var shot = Path.Combine(shots, sample);
         File.WriteAllText(shot, "sample");
         for (int i = 0; i < 50 && player.Current == null; i++) await Task.Delay(40);
         Check(player.Current?.X == -120 && canvas.PlayerPosition != null && state.Location.Contains("临时投影"), "No live preview on new screenshot");
+        await CheckMiniMap(app, output);
         timer.Start();
         Call(app, "TestNewestScreenshot");
         Check(state.Location.Contains("测试预览") && app.LocationDiagnostics().Contains(sample), "Preview and diagnostic");
+        Check(Get<MiniMapWindow>(app, "_miniWindow").View.Frame?.Mode == "测试", "Overlay did not flag a preview");
         var session = Directory.CreateDirectory(Path.Combine(logs, "log_2026.11.23"));
         var path = Path.Combine(session.FullName, "application_000.log");
         File.WriteAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}|Info|scene preset path:maps/laboratory_preset.bundle\n");
@@ -188,8 +194,11 @@ internal static class DesktopChecks
         File.WriteAllText(Path.Combine(shots, sample.Replace("-120, -2, 50", "-180, -2, -350")), "test");
         for (int i = 0; i < 80 && player.Current?.X != -180; i++) await Task.Delay(50);
         Check(canvas.Map?.Key == "the-lab" && canvas.PlayerMapKey == "the-lab" && player.Current?.X == -180, "Late log did not replace preview with the-lab");
+        var floating = Get<MiniMapWindow>(app, "_miniWindow");
+        Check(floating.View.Frame is { Map.Key: "the-lab", Fix.X: -180, Pinned: null, Mode: "" }, "Overlay did not follow new raid");
         Call(app, "SelectMap", "customs", false);
         Check(canvas.PlayerMapKey == "the-lab" && state.Location.Contains("切回"), "Marker leaked onto a different map");
+        Check(floating.View.Frame?.Map.Key == "the-lab", "Overlay followed the browser instead of the player");
         Call(app, "GoToPlayer");
         Check(canvas.Map?.Key == "the-lab" && canvas.Zoom > 1, "Recenter did not return to raid map");
         Call(app, "SelectMap", "reserve", false);

@@ -10,6 +10,7 @@ namespace TarkovMapLite;
 internal sealed partial class MapCanvas
 {
     private readonly MapRenderCache _tiles = new();
+    internal MapRenderCache Tiles => _tiles;
     private readonly DispatcherTimer _animation = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private bool _painted;
     private SKPicture? _oldScene, _newScene;
@@ -60,21 +61,7 @@ internal sealed partial class MapCanvas
         var origin = Origin;
         var scale = (float)Scale;
         var area = SKRect.Create(origin.X, origin.Y, (float)_map.ViewBoxWidth * scale, (float)_map.ViewBoxHeight * scale);
-        var ground = _tiles.Image(_map, "");
-        var floor = _layer == "" ? null : _tiles.Image(_map, _layer);
-        using var paint = new SKPaint { FilterQuality = SKFilterQuality.Low };
-        if (ground != null)
-        {
-            // Keep roads and building footprints readable on upper floors. Underground
-            // needs a fainter reference to avoid confusing surface walls with tunnels.
-            paint.Color = SKColors.White.WithAlpha(floor == null ? (byte)255 : CurrentFloor < 0 ? (byte)34 : (byte)58);
-            canvas.DrawImage(ground, area, paint);
-        }
-        if (floor != null)
-        {
-            paint.Color = SKColors.White;
-            canvas.DrawImage(floor, area, paint);
-        }
+        _tiles.Draw(canvas, _map, _layer, CurrentFloor, area);
 
         using var symbols = new Symbols();
         var locations = ShowLabels ? DrawLabels(canvas, scale, origin) : null;

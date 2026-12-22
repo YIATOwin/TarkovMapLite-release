@@ -68,7 +68,12 @@ internal sealed partial class MapCanvas
         guide.Color = Ink(UiTokens.PlayerGuide, .33f * opacity);
         g.DrawRoundRect(SKRect.Create(x - 32, y - 32, 64, 64), 5, 5, guide);
 
-        var f = PlayerForward ?? new PointF(0, -1);
+        DrawPlayerArrow(g, x, y, PlayerForward, opacity);
+    }
+
+    internal static void DrawPlayerArrow(SKCanvas g, float x, float y, PointF? forward, float opacity = 1)
+    {
+        var f = forward ?? new PointF(0, -1);
         var length = MathF.Sqrt(f.X * f.X + f.Y * f.Y);
         f = length > 1e-4 ? new(f.X / length, f.Y / length) : new(0, -1);
         SKPoint At(float front, float right) => new(x + f.X * front - f.Y * right, y + f.Y * front + f.X * right);

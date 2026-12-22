@@ -32,6 +32,24 @@ internal sealed class MapRenderCache : IDisposable
     internal long PixelBytes { get; private set; }
     internal int Count => _images.Count;
 
+    internal void Draw(SKCanvas canvas, MapProjection map, string layer, int floorNumber, SKRect area)
+    {
+        var ground = Image(map, "");
+        var floor = layer == "" ? null : Image(map, layer);
+        using var paint = new SKPaint { FilterQuality = SKFilterQuality.Low };
+        if (ground != null)
+        {
+            // Below ground the surface is only a faint reference.
+            paint.Color = SKColors.White.WithAlpha(floor == null ? (byte)255 : floorNumber < 0 ? (byte)34 : (byte)58);
+            canvas.DrawImage(ground, area, paint);
+        }
+        if (floor != null)
+        {
+            paint.Color = SKColors.White;
+            canvas.DrawImage(floor, area, paint);
+        }
+    }
+
     internal SKImage? Image(MapProjection map, string layer)
     {
         var key = map.ImageFor(layer);

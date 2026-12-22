@@ -108,6 +108,8 @@ internal sealed partial class MainWindow
         reload.IsEnabled = !_refreshing;
         return Scroll(Stack(
             Heading("定位与连接"),
+            ListRow("悬浮小地图", _miniOptions.Enabled ? "已置顶 · 调整范围和撤离目标" : "置顶显示位置和撤离方向",
+                () => OpenSection(Section.MiniMap), Chrome.Icon("compass")),
             ListRow("截图定位", _state.Poll, () => OpenSection(Section.Location), Chrome.Icon("locate")),
             ListRow("手机同步", _mobile.Running ? "服务运行中" : "扫码连接局域网", () => OpenSection(Section.Mobile), Chrome.Icon("mobile")),
             Rule(), Heading("数据"),

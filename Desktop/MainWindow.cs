@@ -168,7 +168,7 @@ internal sealed partial class MainWindow : Window
         foreach (var (section, b) in _nav)
         {
             var (name, label) = ((string, string))b.Tag!;
-            bool active = _state.Panel == section || (section == Section.Settings && _state.Panel is Section.Updates or Section.Location);
+            bool active = _state.Panel == section || (section == Section.Settings && _state.Panel is Section.Updates or Section.Location or Section.MiniMap);
             b.Classes.Set("selected", active);
             var tone = active ? Sand : section == Section.Mobile && _mobile.Running ? Green : Muted;
             var t = Text(label, 11.5, tone, active); t.HorizontalAlignment = HorizontalAlignment.Center;
@@ -222,9 +222,10 @@ internal sealed partial class MainWindow : Window
     {
         var page = _state.Panel;
         _panel.IsVisible = page != Section.None;
-        _backPanel.IsVisible = page is Section.Location or Section.Updates;
+        _backPanel.IsVisible = page is Section.Location or Section.MiniMap or Section.Updates;
         _panelTitle.Text = WorkspaceState.Title(page);
         _tasks.IsVisible = page == Section.Tasks;
+        if (page != Section.MiniMap) _refreshMiniPanel = null;
         LayoutTaskDrawer();
         if (_temporary != null) { _pages.Children.Remove(_temporary); _temporary = null; }
         _temporary = page switch
@@ -236,6 +237,7 @@ internal sealed partial class MainWindow : Window
             Section.Mobile => BuildMobile(),
             Section.Settings => BuildSettings(),
             Section.Location => BuildLocation(),
+            Section.MiniMap => BuildMiniMapSettings(),
             Section.Updates => BuildUpdates(),
             Section.Search => BuildSearch(),
             _ => null
@@ -258,6 +260,7 @@ internal sealed partial class MainWindow : Window
         StartTracking();
         RecordBounds();
         Ready = true;
+        SyncMiniMap();
         // Let the map, controls and renderer initialize before the old updater retires the backup.
         Dispatcher.UIThread.Post(() =>
         {
@@ -373,6 +376,7 @@ internal sealed partial class MainWindow : Window
     private void ShutdownWorkspace()
     {
         _closed = true;
+        CloseMiniMap();
         StopTracking(); _lifetime.Cancel();
         _toastTimer.Stop(); _searchTimer.Stop();
         if (_normalBounds.Length > 0) PlayerLocator.SetSetting("window", _normalBounds + (WindowState == WindowState.Maximized ? ",1" : ",0"));

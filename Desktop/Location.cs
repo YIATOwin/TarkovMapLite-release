@@ -117,6 +117,7 @@ internal sealed partial class MainWindow
         _raidStartedAt = reliable && key.Length > 0 ? started : DateTime.MinValue;
         _raidMapKey = key;
         _player.NotBefore = started; _testFix = null; _previewMapKey = "";
+        _pinnedExit = null;
         _canvas.PlayerPosition = null; _canvas.PlayerForward = null; _canvas.PlayerMapKey = ""; _canvas.PlayerFloor = null;
         if (key.Length > 0) SelectMap(key);
     }
@@ -191,6 +192,7 @@ internal sealed partial class MainWindow
 
     private void UpdateLocationStatus()
     {
+        if (Ready) SyncMiniMap();
         var fix = _testFix ?? _player.Current;
         if (fix == null) { _state.Location = _player.Status; return; }
         var map = MapPack.Find(_canvas.PlayerMapKey);

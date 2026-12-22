@@ -11,7 +11,7 @@ using Bitmap = Avalonia.Media.Imaging.Bitmap;
 
 namespace TarkovMapLite;
 
-internal enum Section { None, Maps, Layers, Tasks, Keys, Items, Mobile, Settings, Location, Updates, Search }
+internal enum Section { None, Maps, Layers, Tasks, Keys, Items, Mobile, Settings, Location, MiniMap, Updates, Search }
 
 internal sealed class WorkspaceState : ObservableObject
 {
@@ -31,6 +31,7 @@ internal sealed class WorkspaceState : ObservableObject
         Section.Items => "物品",
         Section.Mobile => "连接手机",
         Section.Location => "截图定位",
+        Section.MiniMap => "悬浮小地图",
         Section.Settings => "设置",
         Section.Updates => "软件更新",
         Section.Search => "搜索结果",
