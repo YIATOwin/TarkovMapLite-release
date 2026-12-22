@@ -30,7 +30,7 @@ internal static class MarkerFloors
             var table = new Dictionary<string, List<(float, float, string)>>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                using var document = JsonDocument.Parse(Assets.ReadText("marker-floors.json"));
+                using var document = JsonDocument.Parse(Assets.ReadText("marker-floors.json") ?? "{}");
                 if (document.RootElement.TryGetProperty("maps", out var maps))
                 {
                     foreach (var map in maps.EnumerateObject())

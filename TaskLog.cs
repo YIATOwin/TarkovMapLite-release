@@ -13,7 +13,7 @@
 //  · 解析靠关键字/正则匹配游戏日志。游戏更新改了措辞就会静默失效，
 //    表现是"进图不切图"或"任务状态不动"——先看 EventCount 有没有在涨。
 //  · 回放期间不触发切图（_replaying 标志），否则会把几天前的老会话放一遍、地图乱跳。
-//  · SceneToMap 由 TarkovData 从 /pve/maps 的 scenes 字段生成，不在这里写死。
+//  · 优先采用 /pve/maps 的场景名，内置或旧缓存缺少的特殊场景由 ResolveScene 补齐。
 // ============================================================================
 using System.Text;
 using System.Text.Json.Nodes;
@@ -40,9 +40,11 @@ public sealed class TaskLog
     private readonly Dictionary<string, long> _offsets = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _pending = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
+    private string _lastSession = "";
 
     /// <summary>日志里最后一次出现的地图（回放也会记录，用于启动时已经在局内的情况）。</summary>
     public string LastSceneMapKey { get; private set; } = "";
+    public string LastScene { get; private set; } = "";
     public DateTime? LastSceneAt {get;private set;}
 
     public event Action? Changed;
@@ -154,6 +156,8 @@ public sealed class TaskLog
     public void ReplayAll()
     {
         Status = "回放日志…";
+        _lastSession = LastScene = LastSceneMapKey = "";
+        LastSceneAt = null;
         var folder = ResolveLogsFolder();
         if (string.IsNullOrEmpty(folder))
         {
@@ -169,13 +173,27 @@ public sealed class TaskLog
         }
         _offsets.Clear();
         _pending.Clear();
-        LastSceneMapKey="";LastSceneAt=null;
 
-        var sessions = Directory.GetDirectories(folder, "log_*")
-            .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        List<string> sessions;
+        try
+        {
+            sessions = Directory.GetDirectories(folder, "log_*")
+                .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 日志目录暂不可读时，仍要让截图监听启动。下一轮再尝试回放。
+            LogsFolder = "";
+            Status = "读取日志目录失败：" + ex.Message;
+            return;
+        }
         foreach (var session in sessions)
         {
+            // 任务跨会话累计，进图信息仅属于当前游戏会话。
+            _lastSession = session;
+            LastScene = LastSceneMapKey = "";
+            LastSceneAt = null;
             foreach (var file in SafeGetFiles(session))
             {
                 // 回放阶段不发布"进图"事件
@@ -188,7 +206,7 @@ public sealed class TaskLog
 
     public void Poll()
     {
-        if (string.IsNullOrEmpty(LogsFolder))
+        if (string.IsNullOrEmpty(LogsFolder) || !Directory.Exists(LogsFolder))
         {
             var folder = ResolveLogsFolder();
             if (string.IsNullOrEmpty(folder))
@@ -216,6 +234,12 @@ public sealed class TaskLog
             return;
         }
 
+        if (!string.Equals(newest, _lastSession, StringComparison.OrdinalIgnoreCase))
+        {
+            _lastSession = newest;
+            LastScene = LastSceneMapKey = "";
+            LastSceneAt = null;
+        }
         var changed = false;
         foreach (var file in SafeGetFiles(newest))
         {
@@ -234,7 +258,7 @@ public sealed class TaskLog
     {
         try
         {
-            return Directory.GetFiles(folder);
+            return Directory.GetFiles(folder).OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase);
         }
         catch
         {
@@ -441,6 +465,26 @@ public sealed class TaskLog
             }
         }
         var key = scene.Replace("_preset", "",StringComparison.OrdinalIgnoreCase).Replace("-preset", "",StringComparison.OrdinalIgnoreCase);
+        // 来自完整地图缓存。部分内置快照只有日间工厂等基础场景，
+        // 直接做前缀匹配会把 factory_night / factory_event 都当作日间工厂。
+        var alias = key.ToLowerInvariant() switch
+        {
+            "factory_day" => "factory",
+            "factory_night" => "night-factory",
+            "factory_event" => "infected-factory",
+            "laboratory" => "the-lab",
+            "laboratory_dark" => "the-lab-dark",
+            "laboratory_event" => "infected-lab",
+            "labyrinth" => "the-labyrinth",
+            "sandbox" => "ground-zero",
+            "sandbox_high" => "ground-zero-21",
+            "sandbox_start" => "ground-zero-tutorial",
+            "city" => "streets-of-tarkov",
+            "shopping_mall" => "interchange",
+            "rezerv_base" => "reserve",
+            _ => null
+        };
+        if (alias != null) return MapPack.Find(alias);
         var direct = MapPack.Find(key);
         if (direct != null)
         {
@@ -450,14 +494,14 @@ public sealed class TaskLog
         static string Normalize(string value) =>
             new string(value.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
         var wanted = Normalize(key);
+        if (wanted.Length == 0) return null;
         return MapPack.Maps.FirstOrDefault(m =>
         {
             var candidate = Normalize(m.Key);
             var normalizedName = Normalize(m.NormalizedName);
             return candidate == wanted
                    || normalizedName == wanted
-                   || candidate.StartsWith(wanted, StringComparison.Ordinal)
-                   || wanted.StartsWith(candidate, StringComparison.Ordinal);
+                   || (wanted == "streets" && candidate == "streetsoftarkov");
         });
     }
 
@@ -472,23 +516,20 @@ public sealed class TaskLog
                 continue;
             }
             var rest = line[(at + marker.Length)..];
-            var dot = rest.IndexOf(".bundle", StringComparison.Ordinal);
+            var dot = rest.IndexOf(".bundle", StringComparison.OrdinalIgnoreCase);
             if (dot <= 0)
             {
                 continue;
             }
-            var scene = rest[..dot];                       // customs_preset / streets_preset
-            var map = ResolveScene(scene);
-            if (map != null)
+            LastScene = rest[..dot].Trim();
+            // 未识别的新场景也必须解除上一局的绑定，否则新截图会一直画在旧图上。
+            LastSceneMapKey = ResolveScene(LastScene)?.Key ?? "";
+            var stamp = line.Split('|')[0].Trim();
+            LastSceneAt = DateTimeOffset.TryParse(stamp, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var date) ? date.LocalDateTime : null;
+            if (publish)
             {
-                LastSceneMapKey = map.Key;
-                var stamp=line.Split('|')[0].Trim();
-                LastSceneAt=DateTimeOffset.TryParse(stamp,System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.AllowWhiteSpaces,out var date)?date.LocalDateTime:null;
-                if (publish)
-                {
-                    MapLoading?.Invoke(map.Key);
-                }
+                MapLoading?.Invoke(LastSceneMapKey);
             }
         }
     }

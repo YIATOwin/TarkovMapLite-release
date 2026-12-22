@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Regression fixture only. The application and release artifacts use Desktop/. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <AssemblyName>TarkovMapLite</AssemblyName>
+    <Product>TarkovMapLite</Product>
+    <RootNamespace>TarkovMapLite</RootNamespace>
+    <Version>0.4.15</Version>
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\*.cs" />
+    <EmbeddedResource Include="..\..\Assets\**\*" Exclude="..\..\Assets\Customs.png;..\..\Assets\app.png;..\..\Assets\app.svg" Link="Assets\%(RecursiveDir)%(Filename)%(Extension)" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+  </ItemGroup>
+</Project>

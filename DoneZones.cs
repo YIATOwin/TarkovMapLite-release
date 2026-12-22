@@ -32,9 +32,11 @@ internal static class DoneZones
     {
         get
         {
-            var dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "TarkovMapLite");
+            // Match the task overrides test path. A regression must never mark the player's own map.
+            var test = Environment.GetEnvironmentVariable("TARKOVMAPLITE_SETTINGS");
+            var dir = !string.IsNullOrWhiteSpace(test)
+                ? Path.GetDirectoryName(Path.GetFullPath(test))!
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TarkovMapLite");
             try
             {
                 Directory.CreateDirectory(dir);

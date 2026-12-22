@@ -5,13 +5,13 @@
 //   2026-09-04[18-33]_7.86, 38.06, -27.57_-0.03307, -0.13322, 0.00384, -0.99053_21.87 (0).png
 // 前三个数是世界坐标 (x,y,z)，后四个是朝向四元数（Unity 约定）。
 // 截图里**没有地图名**，所以"这是哪张图"由 TaskLog 的最后一次进图决定
-// （MapForm._raidMapKey）；两者对不上时画布会主动不画玩家。
+// （MapForm._raidMapKey）；没有日志时只在收到新截图时浏览的地图上临时预览。
 //
 // 改动须知：
 //  · 只认应用启动之后新建的截图（NotBefore），否则会把几天前的老图当当前位置。
 //  · 环境变量 TARKOVMAPLITE_SHOTS 可以指定别的截图目录（测试用）。
 //  · 文件名格式是游戏定的，它一变这里就哑了；表现是底栏一直"等待游戏内截图…"。
-//  · 想要更实时，可以在这里加"监听文件系统变化"，现在是 3 秒轮询。
+//  · MapForm 在 PNG 变动后触发检测，同时每 3 秒补扫一次，两者共用 Poll。
 // ============================================================================
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -37,6 +37,7 @@ public sealed class PlayerLocator
     private DateTime _notBefore = DateTime.Now;
     public DateTime LastPollAt {get;private set;}
     public string ScanReport {get;private set;} = "尚未扫描";
+    public string PreviewStatus { get; private set; } = "";
     public bool ReadProblem {get;private set;}
 
     public sealed record Fix(double X, double Y, double Z, double ForwardX, double ForwardZ, DateTime CapturedAt, string File);
@@ -83,7 +84,7 @@ public sealed class PlayerLocator
                 if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))
                     is System.Text.Json.Nodes.JsonObject root
                     && root["screenshots"]?.GetValue<string>() is { Length: > 0 } value
-                    && Directory.Exists(value))
+                    && Path.IsPathFullyQualified(value))
                 {
                     return value;
                 }
@@ -191,7 +192,8 @@ public sealed class PlayerLocator
     {
         LastPollAt=DateTime.Now;
         if(string.IsNullOrEmpty(Folder))Folder=ResolveFolder();
-        var selected=FindNewest(Folder,NotBefore,LastPollAt,out var note);
+        var selected=FindNewest(Folder,NotBefore,LastPollAt,out var note,out var report);
+        ScanReport = report;
         if(selected==null){ReadProblem=true;Status=note;return;}
         ReadProblem=false;
         var info=selected.Value.File;var fix=selected.Value.Fix;
@@ -204,19 +206,20 @@ public sealed class PlayerLocator
 
     // Evaluate each PNG independently. A non-coordinate image, inaccessible entry or bad clock
     // cannot mask every valid screenshot in the directory, including after a restart.
-    private (FileInfo File,Fix Fix)? FindNewest(string folder,DateTime notBefore,DateTime now,out string note)
+    private static (FileInfo File,Fix Fix)? FindNewest(string folder,DateTime notBefore,DateTime now,out string note,out string report)
     {
         int count=0,invalid=0,old=0,future=0,unreadable=0;
         (FileInfo File,Fix Fix)? best=null;
         try
         {
-            if(!Directory.Exists(folder)){note="截图目录不存在";ScanReport=$"目录：{folder}\n{note}";return null;}
-            foreach(var path in Directory.EnumerateFiles(folder,"*.png"))
+            if(!Directory.Exists(folder)){note="截图目录不存在或无法访问";report=$"目录：{folder}\n{note}";return null;}
+            // 目录枚举已携带文件元数据，避免每次补扫都对每个旧截图再做一次文件查询。
+            foreach(var info in new DirectoryInfo(folder).EnumerateFiles("*.png"))
             {
                 count++;
                 try
                 {
-                    var info=new FileInfo(path);var time=info.LastWriteTime;
+                    var time=info.LastWriteTime;
                     if(time>now.AddSeconds(30)){future++;continue;}
                     if(time<notBefore){old++;continue;}
                     var fix=Parse(info);if(fix==null){invalid++;continue;}
@@ -229,13 +232,13 @@ public sealed class PlayerLocator
             }
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
-        {note="读取截图目录失败："+ex.Message;ScanReport=note;return null;}
+        {note="读取截图目录失败："+ex.Message;report=note;return null;}
         note=best!=null ? (invalid+future+unreadable>0?$" · 忽略 {invalid+future+unreadable} 个无效/异常文件":"") :
             count==0?"等待游戏内截图（目录内无 PNG）":
             future>0?"截图文件时间异常，等待新截图":
             invalid>0?"新截图文件名无法解析坐标":
             unreadable>0?"截图文件暂不可读取，将自动重试":"等待本局新截图（已有截图早于开始时间）";
-        ScanReport=$"目录：{folder}\n本次扫描：{now:O}\n读取下限：{notBefore:O}\nPNG：{count}，过早：{old}，格式无效：{invalid}，未来时间：{future}，读取失败：{unreadable}\n选中：{best?.File.Name??"无"}\n{note}";
+        report=$"目录：{folder}\n本次扫描：{now:O}\n读取下限：{notBefore:O}\nPNG：{count}，过早：{old}，格式无效：{invalid}，未来时间：{future}，读取失败：{unreadable}\n选中：{best?.File.Name??"无"}\n{note}";
         return best;
     }
 
@@ -243,8 +246,9 @@ public sealed class PlayerLocator
     public Fix? NewestInFolder(string? folder=null)
     {
         var dir=!string.IsNullOrWhiteSpace(folder)?folder:(Folder.Length>0?Folder:ResolveFolder());
-        var best=FindNewest(dir,DateTime.MinValue,DateTime.Now,out var note);
-        if(best==null)Status=note;
+        // 测试不受本局时间限制，不能用它的结果覆盖自动扫描的诊断证据。
+        var best=FindNewest(dir,DateTime.MinValue,DateTime.Now,out var note,out _);
+        PreviewStatus=best?.File.Name ?? note;
         return best?.Fix;
     }
 

@@ -44,11 +44,17 @@ internal static class Program
         var settings = Path.Combine(directory, "settings.json");
         Environment.SetEnvironmentVariable("TARKOVMAPLITE_SETTINGS", settings);
         try { Run(args); }
+        catch (Exception ex) { Console.Error.WriteLine(ex); Environment.ExitCode = 1; }
         finally
         {
             Environment.SetEnvironmentVariable("TARKOVMAPLITE_SETTINGS", previous);
             if (File.Exists(settings)) File.Delete(settings);
-            if (Directory.Exists(directory)) Directory.Delete(directory);
+            if (Directory.Exists(directory))
+            {
+                foreach (var file in new[]{"calibration.json","done.json","data-v8.json"})
+                    File.Delete(Path.Combine(directory, file));
+                Directory.Delete(directory);
+            }
         }
     }
 

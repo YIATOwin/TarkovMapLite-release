@@ -9,6 +9,6 @@
     <SelfContained>true</SelfContained>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\TarkovMapLite.csproj" />
+    <ProjectReference Include="..\LegacyUI\TarkovMapLite.Legacy.csproj" />
   </ItemGroup>
 </Project>

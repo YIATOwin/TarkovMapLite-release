@@ -14,7 +14,7 @@
 //
 // 线程模型（最重要的一条）：
 //   HTTP 线程只做三件事——读请求、序列化 State.Json、把动作塞进 Actions 队列。
-//   **绝不碰 WinForms 控件**：动作由 MapForm 的 250ms 定时器取空后再执行。
+//   动作由桌面端 UI 线程的定时器取空后再执行。
 //
 // 其它设计取舍：
 //  · 短连接（回完就关）：手机 3Hz 轮询在局域网上完全够，代码简单也不容易出粘包问题。
@@ -39,8 +39,10 @@ namespace TarkovMapLite;
 /// 只做四件事：给静态页、给地图图片、给状态快照、收反向动作。
 /// 连接用的是短连接（回完就关），手机 4Hz 轮询在局域网上完全够。
 /// </summary>
-internal sealed class LocalServer : IDisposable
+internal sealed class LocalServer(bool loopbackOnly) : IDisposable
 {
+    public LocalServer() : this(false) { }
+
     public const int Port = 8787;
 
     private const int MaxHeader = 16 * 1024;
@@ -96,7 +98,9 @@ internal sealed class LocalServer : IDisposable
     }
 
     /// <summary>手机要打开的地址：http://&lt;局域网 IP&gt;:8787/</summary>
-    public string Address => $"http://{LanAddress()}:{Port}/";
+    public string Address => loopbackOnly
+        ? $"http://127.0.0.1:{(_listener?.LocalEndpoint as IPEndPoint)?.Port}/"
+        : $"http://{LanAddress()}:{Port}/";
 
     public bool Start()
     {
@@ -107,7 +111,7 @@ internal sealed class LocalServer : IDisposable
         Error = null;
         try
         {
-            _listener = new TcpListener(IPAddress.Any, Port);
+            _listener = loopbackOnly ? new TcpListener(IPAddress.Loopback, 0) : new TcpListener(IPAddress.Any, Port);
             _listener.Start(64);
         }
         catch (Exception ex) when (ex is SocketException or InvalidOperationException)

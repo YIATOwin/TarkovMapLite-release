@@ -23,8 +23,8 @@ internal static class UpdateChecks
     private static string FindHost()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
-            if (File.Exists(Path.Combine(directory.FullName, "TarkovMapLite.csproj")))
-                return Path.Combine(directory.FullName, "bin", "Release", "net10.0-windows", "win-x64", "TarkovMapLite.exe");
+            if (File.Exists(Path.Combine(directory.FullName, "tests", "LegacyUI", "TarkovMapLite.Legacy.csproj")))
+                return Path.Combine(directory.FullName, "tests", "LegacyUI", "bin", "Release", "net10.0-windows", "win-x64", "TarkovMapLite.exe");
         throw new IOException("Cannot locate built application host");
     }
     private static string ReleaseJson(string tag, byte[] bytes, string? digest = null, string? url = null, bool prerelease = false, bool draft = false, bool checksum = false) =>

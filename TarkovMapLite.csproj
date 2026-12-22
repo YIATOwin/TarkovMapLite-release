@@ -3,17 +3,15 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <PlatformTarget>x64</PlatformTarget>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Product>TarkovMapLite</Product>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>TarkovMapLite</AssemblyName>
     <RootNamespace>TarkovMapLite</RootNamespace>
-    <Version>0.4.15</Version>
+    <Version>2.0.0</Version>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <!-- 画布控件只在本程序里用，不进设计器，不需要给属性配序列化器 -->
-    <NoWarn>$(NoWarn);WFO1000</NoWarn>
     <!-- 单文件自包含：朋友机器不需要装 .NET 运行时 -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
@@ -26,6 +24,7 @@
 
   <ItemGroup>
     <Compile Remove="tests\**\*.cs" />
+    <Using Include="System.Drawing" />
     <!--
       资源只以 EmbeddedResource 形式进程序集。
       以前这里还有两条 CopyToOutputDirectory 的 Content，单文件打包会把它们
@@ -66,6 +65,10 @@
   <ItemGroup>
     <!-- 二维码：手机扫一下就连上，不用手打 IP（纯托管，PngByteQRCode 不依赖 GDI+） -->
     <PackageReference Include="QRCoder" Version="1.6.0" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.15" />
   </ItemGroup>
 
   <ItemGroup>

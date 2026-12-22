@@ -209,6 +209,9 @@ public static class TarkovData
     {
         get
         {
+            var test = Environment.GetEnvironmentVariable("TARKOVMAPLITE_SETTINGS");
+            if (!string.IsNullOrWhiteSpace(test))
+                return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(test))!, "data-v8.json");
             var dir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TarkovMapLite");
             Directory.CreateDirectory(dir);

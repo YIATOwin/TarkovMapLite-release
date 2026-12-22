@@ -105,3 +105,12 @@ The map SVG sources were taken from the TarkovMonitor source tree
 (https://github.com/the-hideout/TarkovMonitor, GPL-3.0). No TarkovMonitor source
 code is included in this repository — only the artwork and data files described
 above.
+
+6. Windows desktop
+------------------
+The Windows build uses Avalonia UI and Fluent Theme (AvaloniaUI/Avalonia),
+SkiaSharp (mono/SkiaSharp), CommunityToolkit.Mvvm (CommunityToolkit/dotnet)
+and QRCoder (codebude/QRCoder), distributed under their MIT licenses.
+The self-contained application also includes Microsoft .NET and native
+dependencies of Avalonia and SkiaSharp. See the component packages for
+the corresponding license and third-party notices.

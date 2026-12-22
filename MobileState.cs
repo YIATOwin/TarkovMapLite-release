@@ -70,6 +70,7 @@ internal sealed class MobileState
     public PointF? PlayerForward { get; set; }
     /// <summary>玩家的世界坐标 (x, z)：手机上要直接念出来（多人报点用）。</summary>
     public PointF? PlayerWorld { get; set; }
+    public bool PlayerPreview { get; set; }
     public string PlayerMapKey { get; set; } = "";
     public IReadOnlyList<MobileTask> Tasks { get; set; } = Array.Empty<MobileTask>();
     public string? SelectedTaskId { get; set; }
@@ -131,7 +132,7 @@ internal sealed class MobileState
           .Append(Zones.Count).Append('|').Append(Extracts.Count).Append('|')
           .Append(Transits.Count).Append('|').Append(Tasks.Count).Append('|')
           .Append(SelectedTaskId).Append('|').Append(OnlyActive ? '1' : '0').Append('|')
-          .Append(PlayerMapKey).Append('|');
+          .Append(PlayerMapKey).Append('|').Append(PlayerPreview ? '1' : '0').Append('|');
         if (Player is { } p)
         {
             sb.Append((int)Math.Round(p.X * 2)).Append(',').Append((int)Math.Round(p.Y * 2)).Append(',');
@@ -230,6 +231,7 @@ internal sealed class MobileState
               .Append(",\"y\":").Append(Num(player.Y))
               .Append(",\"dx\":").Append(Num(forward.X))
               .Append(",\"dy\":").Append(Num(forward.Y));
+            if (PlayerPreview) sb.Append(",\"preview\":true");
             if (PlayerWorld is { } world)
             {
                 sb.Append(",\"wx\":").Append(Num(world.X)).Append(",\"wz\":").Append(Num(world.Y));
@@ -408,6 +410,8 @@ internal sealed class MobileState
         Tasks = Array.Empty<MobileTask>();
         Player = null;
         PlayerForward = null;
+        PlayerWorld = null;
+        PlayerPreview = false;
         PlayerMapKey = "";
         SelectedTaskId = null;
         Objectives = Array.Empty<string>();

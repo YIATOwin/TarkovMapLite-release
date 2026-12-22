@@ -35,7 +35,7 @@ internal static class KeyCatalog
             var table = new Dictionary<string, KeyEntry>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                using var document = JsonDocument.Parse(Assets.ReadText("keys.json"));
+                using var document = JsonDocument.Parse(Assets.ReadText("keys.json") ?? "{}");
                 if (document.RootElement.TryGetProperty("keys", out var keys))
                 {
                     foreach (var entry in keys.EnumerateObject())
@@ -75,7 +75,7 @@ internal static class KeyCatalog
             try
             {
                 using var stream = Assets.Open(entry.IconPath);
-                bitmap = new Bitmap(stream);
+                if (stream != null) bitmap = new Bitmap(stream);
             }
             catch
             {

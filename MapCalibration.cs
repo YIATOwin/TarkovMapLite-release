@@ -24,6 +24,9 @@ internal static class MapCalibration
     {
         get
         {
+            var test = Environment.GetEnvironmentVariable("TARKOVMAPLITE_SETTINGS");
+            if (!string.IsNullOrWhiteSpace(test))
+                return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(test))!, "calibration.json");
             var dir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "TarkovMapLite");

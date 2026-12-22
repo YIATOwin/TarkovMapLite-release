@@ -9,7 +9,7 @@
 // 事件流（记住这条就不容易改错）：
 //   TaskLog（游戏日志）  → Changed/MapLoading → 自动切图 + RefreshTaskList
 //   PlayerLocator（截图）→ Changed           → UpdatePlayerMarker → 画布
-//   两个 Timer：_timer 3s（读日志/读截图）、_mobileTimer 250ms（推手机端状态）
+//   PNG 变动合并后读取，_timer 3s 补扫；_mobileTimer 250ms 同步手机和更新倒计时
 //
 // 改动须知：
 //  · 任务选中态来自 _taskList.SelectedIndex。跨图任务仍可选中，但只有本图区域
@@ -142,7 +142,7 @@ internal sealed partial class MapForm : Form
         _log.MapLoading += key =>
         {
             if(IsDisposed || Disposing)return;
-            var started=_log.LastSceneAt??DateTime.Now;
+            var started=_log.LastSceneAt;
             void ChangedMap()=>BeginRaid(key,started);
             if(InvokeRequired)BeginInvoke((Action)ChangedMap);else ChangedMap();
         };
@@ -152,6 +152,7 @@ internal sealed partial class MapForm : Form
         FormClosed += (_, _) => SaveWindowBounds();
         FormClosed += (_, _) =>
         {
+            StopScreenshotWatcher();
             _timer.Stop();
             _mobileTimer.Stop();
             _mobile.Dispose();
@@ -285,6 +286,8 @@ internal sealed partial class MapForm : Form
 
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = 26, BackColor = PanelBack };
         _status.AutoSize = false;
+        _status.AutoEllipsis = true;
+        _status.UseMnemonic = false;
         _status.Dock = DockStyle.Fill;
         _status.ForeColor = TextDim;
         _status.TextAlign = ContentAlignment.MiddleLeft;
@@ -325,7 +328,18 @@ internal sealed partial class MapForm : Form
         _testButton.Font = new Font("Microsoft YaHei UI", 8.5f);
         _testButton.Click += (_, _) => TestNewestScreenshot();
         _testButton.MouseUp+=(_,e)=>{if(e.Button==MouseButtons.Right)ShowLocationDiagnostics();};
+        _pollStatus.Dock = DockStyle.Left;
+        _pollStatus.Width = 116;
+        _pollStatus.TextAlign = ContentAlignment.MiddleCenter;
+        _pollStatus.Font = _status.Font;
+        _pollStatus.ForeColor = TextDim;
+        _pollStatus.Text = "定位启动中";
+        _pollStatus.Cursor = Cursors.Hand;
+        _pollStatus.AccessibleName = "截图检测倒计时，点击查看定位诊断";
+        _pollStatus.Click += (_, _) => ShowLocationDiagnostics();
+        bottom.Resize += (_, _) => _dataStatus.Visible = bottom.Width >= 910 * DeviceDpi / 96;
         bottom.Controls.Add(_status);
+        bottom.Controls.Add(_pollStatus);
         bottom.Controls.Add(_dataStatus);
         bottom.Controls.Add(_shotsButton);
         bottom.Controls.Add(_testButton);
@@ -872,39 +886,68 @@ internal sealed partial class MapForm : Form
 
     private void StartLocationPolling()
     {
+        if (_timer.Enabled) return;
         _timer.Tick += (_, _) =>
         {
+            _nextPollTick = Environment.TickCount64 + _timer.Interval;
+            _lastPeriodicPoll = DateTime.Now;
+            PollLocation();
+        };
+        _shotDelay.Tick += (_, _) =>
+        {
+            _shotDelay.Stop();
+            _lastEventPoll = DateTime.Now;
             PollLocation();
         };
         _player.Changed += () =>
         {
-            _testFix=null;
-            UpdatePlayerMarker();UpdateStatus();
+            _testFix = null;
+            // 只在收到新截图时记下临时地图，浏览其他地图时不能把同一个点带过去。
+            _previewMapKey = _player.Current != null && _raidMapKey.Length == 0 ? CurrentMap?.Key ?? "" : "";
+            UpdatePlayerMarker();
+            UpdateStatus();
         };
+        if (_player.Folder.Length == 0) _player.UseFolder(PlayerLocator.ResolveFolder());
+        _nextPollTick = Environment.TickCount64 + _timer.Interval;
         _timer.Start();
-        // 手机端：状态推送和动作回收都走这个 250ms 的计时器（打开面板前它什么也不做）
-        _mobileTimer.Tick += (_, _) => PumpMobile();
+        _mobileTimer.Tick += (_, _) => { UpdatePollStatus(); PumpMobile(); };
         _mobileTimer.Start();
-        UpdateStatus();
+        PollLocation();
     }
 
-    private void BeginRaid(string key,DateTime started)
+    private void BeginRaid(string key, DateTime? loggedAt)
     {
-        if(started>DateTime.Now.AddSeconds(30))started=DateTime.Now;
-        if(started<_locationStartup)started=_locationStartup;
-        CleanupRaidScreenshots(_raidStartedAt,started);
-        _raidStartedAt=started;_raidMapKey=key;
-        _player.NotBefore=started;_testFix=null;
+        // 日志缺少时间或时间超前时，以前一次扫描为界。用本次读取时刻会漏掉刚落盘的截图。
+        var reliable = loggedAt is { } timestamp && timestamp <= DateTime.Now;
+        var started = reliable ? loggedAt.GetValueOrDefault() : _player.LastPollAt;
+        if (started < _locationStartup) started = _locationStartup;
+        if (reliable && key.Length > 0) CleanupRaidScreenshots(_raidStartedAt, started);
+        _raidStartedAt = reliable && key.Length > 0 ? started : DateTime.MinValue;
+        _raidMapKey = key;
+        _player.NotBefore=started;_testFix=null;_previewMapKey="";
         _canvas.PlayerPosition=null;_canvas.PlayerForward=null;_canvas.PlayerMapKey="";_canvas.PlayerFloor=null;
-        if(!_replaying)SelectMap(key);
+        if(!_replaying && key.Length > 0)SelectMap(key);
     }
     private void PollLocation()
     {
         _log.Poll();
-        // Logs can become available after startup. Replay deliberately emits no MapLoading event.
-        if(string.IsNullOrEmpty(_raidMapKey) && !string.IsNullOrEmpty(_log.LastSceneMapKey))
-            _raidMapKey=_log.LastSceneMapKey;
-        _player.Poll();UpdatePlayerMarker();UpdateStatus();
+        // 启动后才发现日志时，回放不会发进图事件；新游戏会话也不能沿用旧绑定。
+        if (_raidMapKey != _log.LastSceneMapKey)
+        {
+            if (_log.LastSceneMapKey.Length == 0) BeginRaid("", null);
+            else if (_log.LastSceneAt is { } started && started > _player.NotBefore && started <= DateTime.Now)
+                BeginRaid(_log.LastSceneMapKey, started);
+            else
+            {
+                _raidMapKey = _log.LastSceneMapKey;
+                _previewMapKey = "";
+                UpdatePlayerMarker();
+            }
+        }
+        EnsureScreenshotWatcher();
+        _player.Poll();
+        UpdateStatus();
+        UpdatePollStatus();
     }
 
     /// <summary>下拉框：每张地图后面带上这张图上"进行中"的任务数。</summary>
@@ -1215,8 +1258,10 @@ internal sealed partial class MapForm : Form
         state.Player = _canvas.PlayerPosition;
         state.PlayerForward = _canvas.PlayerForward;
         // 世界坐标给手机报点用（和底栏显示的是同一份数据）
-        state.PlayerWorld = _player.Current is { } fix
-            ? new PointF((float)fix.X, (float)fix.Z)
+        state.PlayerPreview = _testFix != null || _previewMapKey.Length > 0;
+        state.PlayerWorld = _testFix is { } test
+            ? new PointF((float)test.X, (float)test.Z)
+            : _player.Current is { } fix ? new PointF((float)fix.X, (float)fix.Z)
             : null;
         state.PlayerMapKey = _canvas.PlayerMapKey;
         state.SelectedTaskId = (_taskList.SelectedItem as TaskRow)?.Id;
@@ -1671,7 +1716,7 @@ internal sealed partial class MapForm : Form
         }
         // 1) 真实定位：只认"本次启动之后"的截图（避免把几天前的老图当成当前位置）
         var real = _player.Current;
-        var realMap = string.IsNullOrEmpty(_raidMapKey) ? null : MapPack.Find(_raidMapKey);
+        var realMap = MapPack.Find(_raidMapKey.Length > 0 ? _raidMapKey : _previewMapKey);
         if (real != null && realMap != null)
         {
             // 对局绑定逻辑地图；同一地图的 SVG/瓦片版必须用当前版本的标定和 key。
@@ -1714,7 +1759,7 @@ internal sealed partial class MapForm : Form
             _testFix = null;
             UpdatePlayerMarker();
             _status.Text = Directory.Exists(folder)
-                ? $"没有找到可用截图：{_player.Status}（右键“测试截图”查看定位诊断）"
+                ? $"没有找到可用截图：{_player.PreviewStatus}（右键“测试截图”查看定位诊断）"
                 : $"截图目录不存在：{folder}";
             return;
         }
@@ -1855,6 +1900,8 @@ internal sealed partial class MapForm : Form
         var folder = dialog.SelectedPath;
         PlayerLocator.SaveFolder(folder);
         _player.UseFolder(folder);
+        EnsureScreenshotWatcher();
+        UpdatePollStatus();
 
         // 顺手告诉用户这个目录里有多少张、最新一张是什么时候，方便确认没选错
         var count = 0;
@@ -2080,15 +2127,17 @@ internal sealed partial class MapForm : Form
                    .Count(id => _log.StateOf(id) == TaskState.Started);
         // 多人在同一张图上要靠坐标报点，所以标到玩家之后直接把世界坐标念出来
         var fix = _player.Current;
-        var playerNote = fix == null
+        var playerNote = _testFix is { } preview
+            ? $"测试预览 · X {preview.X:0.0}　Z {preview.Z:0.0} · 等待新截图"
+            : fix == null
             ? _player.Status
-            : string.IsNullOrEmpty(_raidMapKey)
-                ? "已读到截图，等待游戏日志识别地图（右键测试截图可诊断）"
             : _player.ReadProblem
                 ? $"{_player.Status} · 上次位置 {fix.CapturedAt:HH:mm:ss}"
+            : string.IsNullOrEmpty(_raidMapKey)
+                ? $"临时投影 · {MapPack.Find(_previewMapKey)?.DisplayName ?? "地图未知"} · 等待游戏日志识别地图 · {fix.CapturedAt:HH:mm:ss}"
             : string.Equals(_canvas.PlayerMapKey, map?.Key, StringComparison.OrdinalIgnoreCase)
                 ? $"玩家：X {fix.X:0.0}　Z {fix.Z:0.0}{FloorHint(map?.Data ?? "", fix.X, fix.Z, fix.Y)} · {fix.CapturedAt:HH:mm:ss}"
-                : $"{MapPack.Find(_canvas.PlayerMapKey)?.DisplayName ?? "?"} 的玩家：X {fix.X:0.0} Z {fix.Z:0.0}（切回该图可见）";
+                : $"切回{MapPack.Find(_canvas.PlayerMapKey)?.DisplayName ?? "对局地图"}查看位置 · {fix.CapturedAt:HH:mm:ss} · X {fix.X:0.0} Z {fix.Z:0.0}";
         var parts = new List<string>
         {
             playerNote,
@@ -2230,6 +2279,9 @@ internal sealed partial class MapForm : Form
     {
         if (disposing)
         {
+            StopScreenshotWatcher();
+            _shotDelay.Dispose();
+            _mobileTimer.Dispose();
             _timer.Dispose();
             _taskSearchTimer.Dispose();
             _taskDrawerTimer.Dispose();

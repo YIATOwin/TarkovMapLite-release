@@ -680,7 +680,7 @@ function drawCoords(player) {
   if (!player || player.wx === undefined) {
     return;
   }
-  const text = `X ${player.wx.toFixed(1)}   Z ${player.wz.toFixed(1)}`;
+  const text = `${player.preview ? '临时投影 · ' : ''}X ${player.wx.toFixed(1)}   Z ${player.wz.toFixed(1)}`;
   ctx.save();
   ctx.font = 'bold 11px ui-monospace, Consolas, monospace';
   ctx.textAlign = 'left';

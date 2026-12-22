@@ -10,10 +10,12 @@ internal sealed partial class MapForm
         var text=new StringBuilder();
         text.AppendLine($"TarkovMapLite 截图定位诊断 · {DateTime.Now:O}");
         text.AppendLine($"版本：{AppUpdate.CurrentVersion}　轮询：{_timer.Enabled} / {_timer.Interval}ms");
+        text.AppendLine($"目录监听：{(_shotWatcher == null ? "未启用" : "运行中")}　合并延迟：{_shotDelay.Interval}ms　{_watchError}");
+        text.AppendLine($"最近 PNG 通知：{_lastFileEvent:O}\n通知触发检测：{_lastEventPoll:O}\n定时补扫：{_lastPeriodicPoll:O}");
         text.AppendLine($"最后轮询：{_player.LastPollAt:O}\n截图目录：{folder}\n读取下限：{_player.NotBefore:O}");
         text.AppendLine($"读取状态：{_player.Status}\n日志目录：{_log.LogsFolder}\n日志状态：{_log.Status}");
-        text.AppendLine($"日志地图：{_log.LastSceneMapKey}　进图时间：{_log.LastSceneAt:O}\n定位绑定地图：{_raidMapKey}　浏览地图：{CurrentMap?.Key}");
-        text.AppendLine($"上次有效位置：{_player.Current}\n测试位置：{_testFix}\n上次扫描：\n{_player.ScanReport}");
+        text.AppendLine($"日志场景：{_log.LastScene}　日志地图：{_log.LastSceneMapKey}　进图时间：{_log.LastSceneAt:O}\n定位绑定地图：{_raidMapKey}　临时投影：{_previewMapKey}　浏览地图：{CurrentMap?.Key}");
+        text.AppendLine($"上次有效位置：{_player.Current}\n手动测试：{_player.PreviewStatus}\n测试位置：{_testFix}\n上次自动扫描：\n{_player.ScanReport}");
         text.AppendLine("\n目录内最近 12 个 PNG（仅读取文件名与时间，不读取图像）：");
         try
         {

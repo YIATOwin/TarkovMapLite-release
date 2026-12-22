@@ -14,6 +14,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -22,7 +23,10 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      - name: Check map floors and layer menu regressions
+      - name: Check Avalonia desktop, maps, tasks, mobile and editor
+        run: dotnet run --project tests/DesktopChecks/DesktopChecks.csproj -c Release -- --all "$env:RUNNER_TEMP/desktop-checks"
+
+      - name: Check shared data and legacy UI regressions
         run: dotnet run --project tests/FloorRegression/FloorRegression.csproj -c Release
 
       - name: Verify release tag matches application version
@@ -49,6 +53,19 @@ jobs:
       - name: Verify published updater replacement and rollback
         run: dotnet run --project tests/FloorRegression/FloorRegression.csproj -c Release --no-build -- --update-integration publish/TarkovMapLite.exe updater-fixture-old/TarkovMapLite.exe updater-fixture-new/TarkovMapLite.exe updater-integration
 
+      - name: Upgrade from the original v0.4.15 release
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP 'TarkovMapLite-0.4.15.exe'
+          gh release download v0.4.15 --repo YIATOwin/TarkovMapLite-release --pattern TarkovMapLite.exe --output $old
+          if ($LASTEXITCODE) { throw "Failed to download v0.4.15" }
+          if ((Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash -ne '6a6aa5721f490d881b24cb190622be54fa68e35ad075652fefc6d478d039dd47') { throw "Unexpected v0.4.15 digest" }
+          Remove-Item Env:GH_TOKEN
+          dotnet run --project tests/DesktopChecks/DesktopChecks.csproj -c Release --no-build -- --upgrade "$env:RUNNER_TEMP/upgrade" $old publish/TarkovMapLite.exe
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -65,3 +82,9 @@ jobs:
             publish/TarkovMapLite.exe
             publish/TarkovMapLite.exe.sha256
           generate_release_notes: true
+          fail_on_unmatched_files: true
+          make_latest: true
+
+      - name: Verify public update discovery and streamed EXE against tested build
+        if: startsWith(github.ref, 'refs/tags/')
+        run: dotnet run --project tests/DesktopChecks/DesktopChecks.csproj -c Release --no-build -- --verify-release "$env:RUNNER_TEMP/public-release" publish/TarkovMapLite.exe

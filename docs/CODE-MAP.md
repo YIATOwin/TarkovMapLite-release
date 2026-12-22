@@ -1,4 +1,33 @@
-# 代码地图 —— 没有 AI 之后怎么接着改
+# 代码地图
+
+## 2.0 桌面端
+
+应用项目为 `TarkovMapLite.csproj`，界面在 `Desktop/`，共享数据、日志、投影、手机协议和安装器仍在根目录。桌面程序不引用 WinForms。
+
+| 入口 | 主要职责 |
+| --- | --- |
+| `Desktop/Program.cs` | 先处理更新助手模式，再初始化 Avalonia 和 Windows 软件渲染 |
+| `App.axaml`、`Chrome.cs`、`MainWindow.cs` | Fluent 主题、图标、可观察的工作区状态、地图切换、窗口恢复、快捷键与启动确认 |
+| `WorkspacePanels.cs`、`Preferences.cs` | 地图、图层、钥匙、物品、全局搜索、设置、二维码与手机动作队列 |
+| `MapCanvas*.cs`、`MapRender.cs` | Skia 绘制、像素缓存、缩放与平移、楼层过渡、玩家位置、任务命中和地图编辑 |
+| `Tasks*.cs` | 筛选与列表虚拟化、任务详情、跨地图跳转、主线开关，分别生成列表与地图的手机快照 |
+| `TaskEditor*.cs` | 任务维护窗口、JSON 草稿、目标编辑和手工区域标注 |
+| `Location.cs` | 截图事件与 3 秒轮询汇入 PollLocation，按日志绑定对局，缺少地图时显示临时投影 |
+| `Updates.cs` | 版本提示、检查与下载、代理设置、请求退出更新。协议见根目录 AppUpdate.cs、UpdateInstaller.cs |
+
+在 Windows 上执行以下命令。桌面检查使用隔离目录、临时回环端口和屏幕外的真实窗口。
+
+```powershell
+dotnet run --project tests/DesktopChecks -c Release -- --all
+dotnet run --project tests/FloorRegression -c Release
+dotnet run --project tests/MemoryProbe -c Release
+```
+
+发布验证见 [软件更新](software-updates.md) 和 `.github/workflows/build.yml`。旧 UI 只在 `tests/LegacyUI` 编译成回归对照程序，发布的 EXE 不打包它。
+
+## 0.4 系列历史说明
+
+下面保留共享数据链与历史故障记录。旧窗口、菜单和 GDI 画布的路径相对于 `tests/LegacyUI/`。新 UI 的入口以本页上表为准。
 
 > 这份文件的目的：**任何一个人（包括半年后的你）打开工程，十分钟内知道
 > "哪里管什么、改这个会牵连什么、坏了先看哪"。**
@@ -43,8 +72,8 @@ Program
    - `TarkovData.LoadCached()` 读本地缓存（没有就用内嵌 seed）
    - `_log.ReplayAll()`：把日志从头放一遍，得到所有任务状态 + 最后一次进图
    - `ApplyMap()`：按当前地图把区域/撤离点投影到画布
+   - `StartLocationPolling()` 启动 PNG 监听和首轮检测，`_timer` 每 3 秒补扫，`_mobileTimer` 每 250 毫秒同步手机和倒计时
    - 缓存超过 24 小时 → `TarkovData.RefreshAsync()` 联网刷新
-   - 起两个定时器：`_timer`（3 秒：读日志增量、读新截图）、`_mobileTimer`（250ms：手机端）
 4. 之后所有变化都走事件 → `RefreshTaskList()` / `UpdatePlayerMarker()` / `canvas.Invalidate()`
 
 **没有后台线程在改 UI**：网络和 HTTP 都在别的线程，但只把结果塞进
@@ -109,7 +138,7 @@ E:\Tarkov\Logs\*.log ──增量读取──> TaskLog
         ▼
    MapCanvas.PlayerPosition/PlayerForward（图片像素）+ MobileState.player
 ```
-地图对不上时不画玩家（否则会把位置标到别的图上）。
+`MapForm.ScreenshotWatcher.cs` 将 PNG 事件合并约 180 毫秒后调用 `PollLocation()`，与定时补扫共用同一套判断。日志缺失时在收到新图时的地图上临时投影，日志可用后按实际对局地图绑定。浏览其他地图时不画该点。
 
 ### 3.4 地图图片
 ```
