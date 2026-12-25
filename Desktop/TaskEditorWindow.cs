@@ -307,7 +307,7 @@ internal sealed partial class TaskEditorWindow : Window
             Command("预览位置", () => { Flush(); ListZones(_zoneIndex); }), Command("删除位置", DeleteZone));
         _zoneFields.Children.Add(Field("地图 / 楼层", Columns("*,64,90", _zoneMap, _zoneFloor, _known)));
         _zoneFields.Children.Add(Field("目标 / 类型", Columns("*,94", _zoneId, _zoneType)));
-        _zoneFields.Children.Add(Hint("地面编号为 0。楼层或地图变更后，手工设置将替代原始高度。"));
+        _zoneFields.Children.Add(Hint("默认层编号为 0。楼层或地图变更后，手工设置将替代原始高度。"));
         _zoneFields.Children.Add(new Border { Height = 1, Background = Edge });
         _zoneFields.Children.Add(Columns("26,*,*,Auto", Caption("#"), Caption("世界 X"), Caption("世界 Z"), Command("新增顶点", AddVertex)));
         _zoneFields.Children.Add(_vertices);

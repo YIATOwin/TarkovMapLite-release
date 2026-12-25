@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using Avalonia;
+using Avalonia.Animation;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Avalonia.Input;
 using Brushes = Avalonia.Media.Brushes;
 using Avalonia.Platform;
@@ -12,6 +14,13 @@ internal sealed class MiniMapWindow : Window
 {
     private static readonly Cursor MoveCursor = new(StandardCursorType.SizeAll);
     internal MiniMapView View { get; }
+    private readonly DispatcherTimer _hold = new();
+    private readonly Transitions _fade = new()
+    {
+        new DoubleTransition { Property = Visual.OpacityProperty, Duration = TimeSpan.FromMilliseconds(250) }
+    };
+    private MiniMapOptions? _options;
+    private PlayerLocator.Fix? _lastFix;
     private bool _round, _locked;
     private int _addedStyles;
     private (int Width, int Height, bool Round) _region;
@@ -28,6 +37,13 @@ internal sealed class MiniMapWindow : Window
         Topmost = true;
         WindowStartupLocation = WindowStartupLocation.Manual;
         Content = View = new MiniMapView(tiles);
+        _hold.Tick += (_, _) =>
+        {
+            _hold.Stop();
+            View.Transitions = _fade;
+            View.Opacity = _options!.IdleOpacity / 100d;
+        };
+        Closed += (_, _) => _hold.Stop();
         Opened += (_, _) => { UpdateShape(); UpdateInput(); };
         SizeChanged += (_, _) => UpdateShape();
         ScalingChanged += (_, _) => { UpdateShape(); View.InvalidateVisual(); };
@@ -39,6 +55,29 @@ internal sealed class MiniMapWindow : Window
                 BeginMoveDrag(e);
             }
         };
+    }
+
+    public void UpdateFrame(MiniMapFrame frame, MiniMapOptions options)
+    {
+        View.Update(frame, options);
+        // Each accepted screenshot has a new Fix, even at identical coordinates.
+        // Polls, drawing changes and floor redraws reuse it and must not extend the hold.
+        var fix = frame.HasPosition ? frame.Fix : null;
+        var fresh = fix != null && !ReferenceEquals(fix, _lastFix);
+        _lastFix = fix;
+        var previous = _options;
+        _options = options;
+        if (!fresh && previous != null && previous.AutoFade == options.AutoFade &&
+            previous.ActiveOpacity == options.ActiveOpacity && previous.HoldSeconds == options.HoldSeconds &&
+            previous.IdleOpacity == options.IdleOpacity) return;
+
+        // Cancel a pending fade or a transition already in progress. Only animate the way down.
+        _hold.Stop();
+        View.Transitions = null;
+        View.Opacity = options.AutoFade ? options.ActiveOpacity / 100d : 1;
+        if (!options.AutoFade || options.ActiveOpacity == options.IdleOpacity) return;
+        _hold.Interval = TimeSpan.FromSeconds(options.HoldSeconds);
+        _hold.Start();
     }
 
     public void Configure(MiniMapOptions options)

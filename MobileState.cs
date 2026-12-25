@@ -63,6 +63,8 @@ internal sealed class MobileState
 
     public MapProjection? Map { get; set; }
     public string Layer { get; set; } = "";
+    public string? DrawingsJson { get; set; }
+    private string? _lastDrawings;
     public IReadOnlyList<ZoneShape> Zones { get; set; } = Array.Empty<ZoneShape>();
     public IReadOnlyList<MapMarker> Extracts { get; set; } = Array.Empty<MapMarker>();
     public IReadOnlyList<MapMarker> Transits { get; set; } = Array.Empty<MapMarker>();
@@ -107,12 +109,13 @@ internal sealed class MobileState
     public void Flush()
     {
         var signature = Signature();
-        if (signature == _signature)
+        if (signature == _signature && DrawingsJson == _lastDrawings)
         {
             return;
         }
         var json = Build();
         _signature = signature;
+        _lastDrawings = DrawingsJson;
         BuiltAt = DateTime.Now;
         lock (_gate)
         {
@@ -168,6 +171,7 @@ internal sealed class MobileState
         var sb = _sb;
         sb.Clear();
         sb.Append("{\"rev\":").Append(_revision + 1);
+        if (DrawingsJson != null) sb.Append(",\"drawings\":").Append(DrawingsJson);
 
         if (Map is { } map)
         {
@@ -180,7 +184,7 @@ internal sealed class MobileState
               .Append(",\"floor\":").Append(Layer.Length == 0 ? 0 : MapFloors.FloorOf(map.Key, Layer))
               .Append(",\"floors\":[");
             var first = true;
-            AppendFloor(sb, "", "地面", ref first);
+            AppendFloor(sb, "", map.BaseLabel, ref first);
             foreach (var layer in map.Layers)
             {
                 if (string.IsNullOrWhiteSpace(layer.SvgLayer))

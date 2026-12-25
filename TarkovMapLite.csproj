@@ -10,7 +10,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>TarkovMapLite</AssemblyName>
     <RootNamespace>TarkovMapLite</RootNamespace>
-    <Version>2.1.0</Version>
+    <Version>2.2.0</Version>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <!-- 单文件自包含：朋友机器不需要装 .NET 运行时 -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

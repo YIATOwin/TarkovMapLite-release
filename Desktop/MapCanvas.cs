@@ -159,6 +159,8 @@ internal sealed partial class MapCanvas : Control, IDisposable
 
     public void SetMap(MapProjection? map, string displayName)
     {
+        CancelStroke();
+        Drawings = null;
         StopAnimation();
         _painted = false;
         _map = map;
@@ -181,6 +183,7 @@ internal sealed partial class MapCanvas : Control, IDisposable
         var target = string.IsNullOrEmpty(layer) ? "" : _map?.Layers.FirstOrDefault(l =>
             string.Equals(l.SvgLayer, layer, StringComparison.OrdinalIgnoreCase))?.SvgLayer;
         if (target == null || target == _layer) return;
+        CancelStroke();
         ChangeFloor(target);
         PositionChanged();
         ViewChanged?.Invoke();
@@ -212,6 +215,7 @@ internal sealed partial class MapCanvas : Control, IDisposable
 
     public void Fit()
     {
+        CancelStroke();
         StopAnimation();
         _zoom = 1;
         _pan = default;
@@ -221,7 +225,7 @@ internal sealed partial class MapCanvas : Control, IDisposable
 
     public void ZoomBy(double factor, Point? anchor = null)
     {
-        if (_map == null || !double.IsFinite(factor)) return;
+        if (_map == null || InStroke || !double.IsFinite(factor)) return;
         var next = Math.Clamp(_zoom * factor, 1, 12);
         if (Math.Abs(next - _zoom) < 1e-9) return;
         // Scale around the cursor, keeping the point below it invariant.
@@ -238,6 +242,7 @@ internal sealed partial class MapCanvas : Control, IDisposable
     public void FocusWorld(PointF world, double zoom = 4.5)
     {
         if (_map == null) return;
+        CancelStroke();
         var (u, v) = MapPack.ToImage(_map, world.X, world.Y);
         StopTransition();
         _zoom = Math.Clamp(zoom, 1, 12);
@@ -278,6 +283,7 @@ internal sealed partial class MapCanvas : Control, IDisposable
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
+        CancelStroke();
         StopTransition();
         if (_zoom == 1) _pan = default;
         else if (_map != null && e.PreviousSize.Width > 0 && e.PreviousSize.Height > 0)
@@ -297,6 +303,7 @@ internal sealed partial class MapCanvas : Control, IDisposable
 
     public void Dispose()
     {
+        CancelStroke();
         StopAnimation();
         _pulse.ShowAt(false, false);
         _tiles.Dispose();

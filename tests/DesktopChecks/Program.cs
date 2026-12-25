@@ -201,6 +201,19 @@ internal static partial class DesktopChecks
         Check(floating.View.Frame?.Map.Key == "the-lab", "Overlay followed the browser instead of the player");
         Call(app, "GoToPlayer");
         Check(canvas.Map?.Key == "the-lab" && canvas.Zoom > 1, "Recenter did not return to raid map");
+        File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}|Info|scene preset path:maps/icebreaker.bundle\n");
+        for (var i = 0; i < 60 && canvas.Map?.Key != "icebreaker"; i++) await Task.Delay(50);
+        Check(canvas.Map?.Key == "icebreaker" && canvas.CurrentLayer == "", "Missing Icebreaker scene or wrong initial deck");
+        File.WriteAllText(Path.Combine(shots, sample.Replace("-120, -2, 50", "2, 40.19, 36.25")), "bridge");
+        for (var i = 0; i < 60 && player.Current?.X != 2; i++) await Task.Delay(50);
+        Check(canvas.CurrentLayer == "Bridge" && state.Location.Contains("舰桥"), "Ship fix did not select the bridge");
+        Check(floating.View.Frame is { Layer: "Bridge", HasPosition: true } frame &&
+            frame.Destination("pmc")?.Project(frame.Map) is { Name: "直升机", FloorLayer: "Helipad" }, "Mini-map lost ship or helipad");
+        Call(app, "GoToPlayer");
+        await Save("icebreaker-bridge");
+        canvas.SetLayer("Engine_Room");
+        Call(app, "PollLocation");
+        Check(canvas.CurrentLayer == "Engine_Room", "Existing fix overrode manual browsing");
         Call(app, "SelectMap", "reserve", false);
         foreach (var page in new[] { Section.Maps, Section.Layers, Section.Keys, Section.Items, Section.Settings, Section.Location, Section.Updates })
         {
@@ -240,6 +253,56 @@ internal static partial class DesktopChecks
             Check(canvas.Map?.Key == "customs" && mobile.Clients > 0, "Mobile change not received");
             using var sync = JsonDocument.Parse(await http.GetStringAsync("api/state"));
             Check(sync.RootElement.GetProperty("map").GetProperty("key").GetString() == "customs", "Mobile change not echoed");
+            Call(app, "SelectMap", "icebreaker", false);
+            using var change = new StringContent("""{"type":"setFloor","value":"Control_Room"}""", System.Text.Encoding.UTF8, "application/json");
+            using var response = await http.PostAsync("api/action", change);
+            response.EnsureSuccessStatusCode();
+            for (var i = 0; i < 40 && canvas.CurrentLayer != "Control_Room"; i++) await Task.Delay(50);
+            var json = await http.GetStringAsync("api/state");
+            using var snapshot = JsonDocument.Parse(json);
+            var ship = snapshot.RootElement.GetProperty("map");
+            var decks = ship.GetProperty("floors");
+            Check(canvas.CurrentFloor == -6 && ship.GetProperty("floor").GetInt32() == -6 &&
+                decks.GetArrayLength() == 16 && decks[0].GetProperty("n").GetString() == "医务室", "Mobile deck mismatch");
+            File.WriteAllText(Path.Combine(output, "icebreaker-state.json"), json);
+            var penButton = Get<Button>(app, "_penButton");
+            penButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Check(canvas.Drawing && !Get<TextBox>(app, "_search").IsVisible, "Drawing toolbar did not open");
+            var marks = canvas.Drawings!;
+            Call(app, "ReadPhoneDrawing", """{"map":"customs","layer":"","op":"line","color":0,"points":[10,20]}""");
+            Call(app, "ReadPhoneDrawing", """{"map":"icebreaker","layer":"Control_Room","op":"line","color":6,"points":[10,20]}""");
+            Call(app, "ReadPhoneDrawing", """{"map":"icebreaker","layer":"Control_Room","op":"line","color":1,"points":[10,20,30]}""");
+            Check(marks.Lines.Length == 0, "Invalid or delayed mobile edits accepted");
+            using var edit = new StringContent(JsonSerializer.Serialize(new { type = "drawing",
+                value = """{"map":"icebreaker","layer":"Control_Room","op":"line","color":4,"points":[460,1600,600,1590]}""" }),
+                System.Text.Encoding.UTF8, "application/json");
+            using var posted = await http.PostAsync("api/action", edit);
+            posted.EnsureSuccessStatusCode();
+            for (var i = 0; i < 40 && marks.Lines.Length == 0; i++) await Task.Delay(50);
+            using var echo = JsonDocument.Parse(await http.GetStringAsync("api/state"));
+            Check(marks.Lines.Single().Floor == -6 && echo.RootElement.GetProperty("drawings").GetProperty("lines")[0]
+                .GetProperty("color").GetInt32() == 4, "Mobile line not echoed");
+            Call(app, "GoToPlayer");
+            marks.Add(canvas.Map!, new(canvas.CurrentFloor, 1, [320,2910,310,2865,365,2850,410,2880,396,2920,340,2930,320,2910]));
+            marks.Add(canvas.Map!, new(canvas.CurrentFloor, 0, [550,2950,600,2980,615,3020,710,3020,748,2990]));
+            marks.Add(canvas.Map!, new(canvas.CurrentFloor, 0, [713,2986,748,2990,740,3024]));
+            Check(floating.View.Frame?.Markings?.Lines.Length == 4, "Floating map did not receive pen lines");
+            Page(Section.None);
+            await Task.Delay(160);
+            await Save("drawing-tools");
+            Page(Section.Mobile);
+            Get<Button>(app, "_clearFloor").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Check(marks.Lines.Length == 1 && marks.Lines[0].Floor == -6, "Clear floor button");
+            Get<Button>(app, "_undo").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Check(marks.Lines.Length == 4, "Undo via toolbar");
+            penButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Check(!canvas.Drawing && marks.Lines.Length == 4, "Done discarded pen lines");
+            foreach (var deck in decks.EnumerateArray())
+            {
+                var stem = deck.GetProperty("l").GetString();
+                var bytes = await http.GetByteArrayAsync("img/icebreaker/" + (stem == "" ? "base" : stem));
+                Check(bytes.Length > 1000 && bytes[0] == 137, "Mobile image missing: " + stem);
+            }
         }
         Call(app, "StopMobile");
         Check(!mobile.Running && Get<TextBlock>(app, "_mobileBadge").Text == "", "Stop mobile did not clear connection status");
@@ -254,6 +317,10 @@ internal static partial class DesktopChecks
         Page(Section.Tasks);
         app.Width = 770; app.Height = 540;
         await Save("narrow");
+        Call(app, "SetDrawing", true);
+        await Save("drawing-narrow");
+        Check(Get<StackPanel>(app, "_palette").Bounds.Width >= 300, "Palette clipped in a narrow window");
+        Call(app, "SetDrawing", false);
         Check(canvas.Bounds.Width > 300 && canvas.Bounds.Height > 300, "Narrow layout lost the map");
         // Reproduce a small Windows CI monitor before the independent task layout tests.
         app.Width = 1000; app.Height = 720;

@@ -72,6 +72,7 @@ internal sealed partial class MapCanvas
             if (SpawnPoints.Count > 0) DrawSpawnPoints(canvas, scale, origin);
             if (_projected.Count > 0) DrawTasks(canvas, scale, origin);
         }
+        DrawingRenderer.Draw(canvas, Drawings?.Snapshot(_map), CurrentFloor, area, scale, InStroke ? _stroke : null, _strokeColor);
         DrawNamedMarkers(canvas, symbols, scale, origin, locations);
     }
 

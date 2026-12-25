@@ -157,6 +157,7 @@ function applyState(data) {
   const previousMap = S.data && S.data.map ? S.data.map.key : '';
   const mapChanged = !S.data || !data.map || data.map.key !== previousMap;
 
+  syncDrawing(data, mapChanged);
   S.data = data;
   S.taskIndex = Object.create(null);
   if (data.taskStates) Object.assign(S.taskIndex, data.taskStates);
@@ -195,7 +196,7 @@ function applyState(data) {
 
 function floorLabel(map) {
   const floor = map.floors.find(f => f.l === map.layer);
-  return floor && map.layer ? floor.n : '';
+  return floor && (map.layer || floor.n !== '地面') ? floor.n : '';
 }
 
 // ---------------------------------------------------------------- 视图
@@ -284,6 +285,12 @@ function image(folder, stem) {
     // 这一层没有单独的图（不少图只有地面）：底图已经画上了，什么都不用做
     entry.img.onerror = () => { entry.failed = true; };
     entry.img.src = '/img/' + encodeURIComponent(folder) + '/' + encodeURIComponent(stem);
+    // Keep only the current base and deck. Sixteen decoded decks would exceed 250 MiB.
+    for (const old of Object.keys(S.images)) {
+      if (old === folder + '/base' || old === folder + '/' + S.data?.map?.layer) continue;
+      S.images[old].img.onload = S.images[old].img.onerror = null;
+      delete S.images[old];
+    }
     S.images[key] = entry;
   }
   return entry.ok ? entry.img : null;
@@ -342,6 +349,7 @@ function draw() {
     drawZones(data);
     drawConnectors(data);
   }
+  drawLines(data);
   if (S.showMarks) {
     drawMarks(data);
   }
@@ -698,6 +706,8 @@ function drawCoords(player) {
 function renderChips() {
   const data = S.data;
   const map = data && data.map;
+  const oldFloorScroll = ui.floors.scrollLeft;
+  const floorKey = map && map.key + '/' + map.layer;
   ui.floors.textContent = '';
   if (map && map.floors.length > 1) {
     for (const floor of map.floors) {
@@ -710,6 +720,12 @@ function renderChips() {
         toast('切换楼层：' + floor.n);
       });
       ui.floors.appendChild(chip);
+    }
+    ui.floors.scrollLeft = oldFloorScroll;
+    if (floorKey !== S.floorKey) {
+      const active = ui.floors.querySelector('.on');
+      if (active) ui.floors.scrollLeft = active.offsetLeft - (ui.floors.clientWidth - active.offsetWidth) / 2;
+      S.floorKey = floorKey;
     }
   }
 
@@ -1006,6 +1022,112 @@ function toast(text) {
 
 // ---------------------------------------------------------------- 触摸
 
+// Hand drawings use native image pixels in transit. The desktop keeps the shared world coordinates.
+const pen = {
+  editing: false, color: 0, draft: null, pending: [],
+  colors: ['#FF565D', '#FFD044', '#58E698', '#48CFFF', '#BE93FF', '#FFFFFF'],
+  button: document.getElementById('penMode'), tools: document.getElementById('penTools'),
+};
+const penActions = {};
+function palette() {
+  for (const [index, button] of [...pen.tools.querySelectorAll('.swatch')].entries())
+    button.setAttribute('aria-pressed', String(index === pen.color));
+}
+for (const [index, name] of ['红色','黄色','绿色','蓝色','紫色','白色'].entries()) {
+  const button = document.createElement('button');
+  button.className = 'swatch';
+  button.setAttribute('aria-label', name);
+  button.style.setProperty('--pen-color', pen.colors[index]);
+  button.addEventListener('click', () => { pen.color = index; palette(); });
+  pen.tools.append(button);
+}
+palette();
+for (const [op, text] of [['undo','撤销'], ['redo','重做'], ['clear','清层']]) {
+  const button = penActions[op] = document.createElement('button');
+  button.textContent = text;
+  button.addEventListener('click', () => sendDrawing(op));
+  pen.tools.append(button);
+}
+
+function penMode(editing) {
+  pen.editing = editing;
+  pen.draft = null;
+  pen.tools.hidden = !editing;
+  ui.layers.hidden = editing;
+  pen.button.textContent = editing ? '完成' : '标记';
+  pen.button.classList.toggle('on', editing);
+  if (editing) {
+    setFollow(false);
+    toast('单指画线，双指移动或缩放');
+  }
+  draw();
+}
+pen.button.addEventListener('click', () => penMode(!pen.editing));
+
+function syncDrawing(data, changed) {
+  if (changed || data.map?.layer !== S.data?.map?.layer) {
+    pen.draft = null;
+    pen.pending = [];
+    if (changed && pen.editing) penMode(false);
+  }
+  pen.button.hidden = !data.drawings || !data.map;
+  const ink = data.drawings;
+  if (!ink) return;
+  penActions.undo.disabled = !ink.undo;
+  penActions.redo.disabled = !ink.redo;
+  penActions.clear.disabled = !ink.lines.some(line => line.floor === data.map.floor);
+  pen.pending = pen.pending.filter(line => line.expiry > Date.now() && !ink.lines.some(s =>
+    s.floor === line.floor && s.color === line.color && s.points.length === line.points.length &&
+    Math.abs(s.points[0]-line.points[0]) < .01 && Math.abs(s.points[1]-line.points[1]) < .01));
+}
+
+function sendDrawing(op, line) {
+  const map = S.data.map;
+  if (!map) return;
+  if (line) {
+    line.expiry = Date.now() + 1800;
+    pen.pending.push(line);
+  }
+  sendAction('drawing', JSON.stringify({map:map.key, layer:map.layer, op, color:line?.color, points:line?.points}))
+    .then(ok => { if (!ok && line) { pen.pending = pen.pending.filter(l => l !== line); draw(); } });
+}
+
+function penPoint(event, last = false) {
+  if (!pen.draft) return;
+  const points = pen.draft.points, map = S.data.map;
+  const x = Math.max(0,Math.min(map.w, (event.clientX-S.tx)/S.scale));
+  const y = Math.max(0,Math.min(map.h, (event.clientY-S.ty)/S.scale));
+  if (points.length && Math.hypot(x-points.at(-2),y-points.at(-1))*S.scale < (last ? .1 : 2)) return;
+  if (points.length >= 4096) {
+    for (let i=0; i<points.length; i+=4) { points[i/2]=points[i]; points[i/2+1]=points[i+1]; }
+    points.length /= 2;
+  }
+  points.push(Math.min(map.w, +x.toFixed(3)), Math.min(map.h, +y.toFixed(3)));
+}
+
+function drawLines(data) {
+  const lines = data.drawings?.lines || [];
+  if (!lines.length && !pen.draft && !pen.pending.length) return;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(S.tx, S.ty, data.map.w*S.scale, data.map.h*S.scale); ctx.clip();
+  ctx.lineJoin = ctx.lineCap = 'round';
+  function stroke(s, alpha) {
+    const p = s.points;
+    ctx.beginPath();
+    ctx.moveTo(toX(p[0]), toY(p[1]));
+    for (let i=2; i<p.length-2; i+=2)
+      ctx.quadraticCurveTo(toX(p[i]), toY(p[i+1]), toX((p[i]+p[i+2])/2), toY((p[i+1]+p[i+3])/2));
+    ctx.lineTo(toX(p.at(-2)), toY(p.at(-1)));
+    ctx.globalAlpha=alpha; ctx.strokeStyle='rgba(12,17,21,.67)'; ctx.lineWidth=5; ctx.stroke();
+    ctx.strokeStyle=pen.colors[s.color]; ctx.lineWidth=3; ctx.stroke();
+  }
+  for (const s of lines) if (s.floor !== data.map.floor) stroke(s, .35);
+  for (const s of lines) if (s.floor === data.map.floor) stroke(s, 1);
+  for (const s of pen.pending) stroke(s, 1);
+  if (pen.draft) stroke(pen.draft, 1);
+  ctx.restore();
+}
+
 const pointers = new Map();
 let gesture = null;
 let lastTapTime = 0;
@@ -1025,6 +1147,17 @@ canvas.addEventListener('pointerdown', event => {
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
   if (pointers.size === 1) {
+    const m = S.data?.map;
+    if (pen.editing && m && event.clientX >= S.tx && event.clientX <= S.tx + m.w*S.scale &&
+        event.clientY >= S.ty && event.clientY <= S.ty + m.h*S.scale) {
+      setFollow(false);
+      ui.toast.classList.remove('show');
+      gesture = { mode: 'pen' };
+      pen.draft = { points: [], color: pen.color, floor: m.floor };
+      penPoint(event);
+      draw();
+      return;
+    }
     gesture = {
       mode: 'pan',
       startX: event.clientX,
@@ -1034,6 +1167,7 @@ canvas.addEventListener('pointerdown', event => {
       moved: 0,
     };
   } else if (pointers.size === 2) {
+    if (pen.draft) { pen.draft = null; draw(); }
     const [a, b] = [...pointers.values()];
     gesture = {
       mode: 'pinch',
@@ -1055,7 +1189,10 @@ canvas.addEventListener('pointermove', event => {
   }
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
-  if (gesture.mode === 'pan' && pointers.size === 1) {
+  if (gesture.mode === 'pen') {
+    penPoint(event);
+    draw();
+  } else if (gesture.mode === 'pan' && pointers.size === 1) {
     const dx = event.clientX - gesture.startX;
     const dy = event.clientY - gesture.startY;
     gesture.moved = Math.max(gesture.moved, Math.hypot(dx, dy));
@@ -1082,6 +1219,14 @@ function endPointer(event) {
   }
   pointers.delete(event.pointerId);
   if (pointers.size === 0) {
+    if (gesture?.mode === 'pen' && pen.draft) {
+      if (event.type === 'pointerup') {
+        penPoint(event, true);
+        sendDrawing('line', pen.draft);
+      }
+      pen.draft = null;
+      draw();
+    }
     const tap = gesture && gesture.mode === 'pan' && gesture.moved < 8;
     gesture = null;
     if (tap) {

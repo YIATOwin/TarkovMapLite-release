@@ -144,6 +144,29 @@ html, body {
   display: none;
 }
 
+#layers[hidden] { display: none; }
+#penTools:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) repeat(3, minmax(40px, 1.3fr));
+  max-width: 420px;
+  pointer-events: auto;
+  border-radius: 12px;
+  background: rgba(19, 26, 32, .96);
+}
+#penTools button {
+  min-width: 0; height: 44px; padding: 0; border: 0;
+  color: var(--text); font: inherit; font-size: 12px; background: transparent;
+}
+#penTools button:disabled { opacity: .36; }
+#penTools .swatch::before {
+  display: block; margin: auto; width: 18px; height: 18px;
+  content: ""; border-radius: 50%; background: var(--pen-color);
+}
+#penTools .swatch[aria-pressed="true"]::before { outline: 2px solid white; outline-offset: 2px; }
+@media (max-height: 520px) {
+  #hud { flex-direction: row; bottom: calc(var(--safe-bottom) + 56px); }
+}
+
 #floors {
   margin-bottom: 6px;
 }

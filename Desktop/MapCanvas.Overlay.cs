@@ -103,20 +103,26 @@ internal sealed partial class MapCanvas
         if (_map == null || _map.Layers.Count == 0) yield break;
         var entries = _map.Layers.Where(l => !string.IsNullOrWhiteSpace(l.SvgLayer))
             .Select(l => (l.SvgLayer, Label: FloorLabel(l.Name), l.Floor))
-            .Append(("", "地面", 0)).OrderByDescending(l => l.Item3).ToArray();
+            .Append(("", _map.BaseLabel, 0)).OrderByDescending(l => l.Item3).ToArray();
         var reserve = EditorEnabled ? 18 : 198;
-        var step = Math.Clamp((HeightDip - 28 - reserve) / entries.Length, 21, 36);
-        var y = Math.Max(16, Math.Min((HeightDip - step * entries.Length) / 2, HeightDip - step * entries.Length - reserve));
-        foreach (var (key, text, floor) in entries)
+        var available = Math.Max(1, HeightDip - 28 - reserve);
+        var width = _map.BaseLayer == null ? 34 : 74;
+        // Keep decks in descending order, reading down each column. Leave the zoom controls clear.
+        var columns = entries.Length * 24 > available && entries.Length > 8 ? 2 : 1;
+        var rows = (entries.Length + columns - 1) / columns;
+        var step = Math.Min(36, available / rows);
+        var top = Math.Max(16, Math.Min((HeightDip - step * rows) / 2, HeightDip - step * rows - reserve));
+        for (var i = 0; i < entries.Length; ++i)
         {
-            yield return (key, text, floor, new(WidthDip - 56, y, 34, step - 2));
-            y += step;
+            var (key, text, floor) = entries[i];
+            var x = WidthDip - 22 - width - (columns - 1 - i / rows) * (width + 6);
+            yield return (key, text, floor, new(x, top + i % rows * step, width, step - 2));
         }
     }
 
     internal string? FloorAt(PointF p)
     {
-        if (p.X < WidthDip - 60 || p.X > WidthDip - 18) return null;
+        if (p.X < WidthDip - (_map?.BaseLayer == null ? 60 : 180) || p.X > WidthDip - 18) return null;
         foreach (var (layer, _, _, box) in FloorButtons())
             if (RectangleF.Inflate(box, 1, 1).Contains(p)) return layer;
         return null;
@@ -150,14 +156,14 @@ internal sealed partial class MapCanvas
                 g.DrawRoundRect(SKRect.Create(box.X, box.Y, box.Width, box.Height), 7, 7, cell);
             }
             label.Color = active ? new SKColor(24, 27, 29) : new SKColor(219, 226, 229);
-            label.TextSize = text.Length > 2 && !text.Contains(' ') ? 10.5f : 12;
+            label.TextSize = box.Width < 40 && text.Length > 2 && !text.Contains(' ') ? 10.5f : 12;
             CenterText(g, text, midX, midY, label);
             if (SameMap && PlayerFloor == floor)
             {
                 cell.Color = Ink(UiTokens.PlayerOutline);
-                g.DrawCircle(rail.Left, midY, 5.8f, cell);
+                g.DrawCircle(box.Left - 4, midY, 5.8f, cell);
                 cell.Color = Ink(UiTokens.PlayerMarker);
-                g.DrawCircle(rail.Left, midY, 3.6f, cell);
+                g.DrawCircle(box.Left - 4, midY, 3.6f, cell);
             }
         }
     }

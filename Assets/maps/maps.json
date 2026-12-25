@@ -435,6 +435,120 @@
    "layers": []
   },
   {
+   "key": "icebreaker",
+   "normalizedName": "icebreaker",
+   "displayName": "破冰船",
+   "transform": [
+    1.5,
+    128,
+    1.5,
+    128
+   ],
+   "rotation": 180,
+   "bounds": [
+    [
+     21.333333333333332,
+     -85.33333333333333
+    ],
+    [
+     -21.333333333333332,
+     85.33333333333333
+    ]
+   ],
+   "viewBox": [
+    0,
+    0,
+    1024,
+    4096
+   ],
+   "heightRange": [
+    18,
+    19.565
+   ],
+   "baseLayer": {
+    "name": "医务室",
+    "svgLayer": "Infirmary",
+    "level": 0
+   },
+   "layers": [
+    {
+     "name": "直升机坪",
+     "svgLayer": "Helipad",
+     "level": 1
+    },
+    {
+     "name": "健身房餐厅",
+     "svgLayer": "Gym_Canteen",
+     "level": 2
+    },
+    {
+     "name": "住宿区下层",
+     "svgLayer": "Accommodation_lower",
+     "level": 3
+    },
+    {
+     "name": "住宿区中层",
+     "svgLayer": "Accommodation_mid",
+     "level": 4
+    },
+    {
+     "name": "住宿区上层",
+     "svgLayer": "Accommodation_upper",
+     "level": 5
+    },
+    {
+     "name": "军官甲板",
+     "svgLayer": "Officers_Deck",
+     "level": 6
+    },
+    {
+     "name": "封闭楼梯",
+     "svgLayer": "Stairs_blocked",
+     "level": 7
+    },
+    {
+     "name": "舰桥",
+     "svgLayer": "Bridge",
+     "level": 8
+    },
+    {
+     "name": "舰桥顶部",
+     "svgLayer": "Bridge_Roof",
+     "level": 9
+    },
+    {
+     "name": "控制室",
+     "svgLayer": "Control_Room",
+     "level": -6
+    },
+    {
+     "name": "轮机舱",
+     "svgLayer": "Engine_Room",
+     "level": -5
+    },
+    {
+     "name": "轮机舱上层",
+     "svgLayer": "Engine_Room_upper",
+     "level": -4
+    },
+    {
+     "name": "燃油泵下层",
+     "svgLayer": "Fuel_Pumps_lower",
+     "level": -3
+    },
+    {
+     "name": "燃油泵",
+     "svgLayer": "Fuel_Pumps",
+     "level": -2
+    },
+    {
+     "name": "仓储安保",
+     "svgLayer": "Storage_Security",
+     "level": -1
+    }
+   ]
+  },
+  {
    "key": "woods",
    "normalizedName": "woods",
    "displayName": "森林",

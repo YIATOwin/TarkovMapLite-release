@@ -148,8 +148,7 @@ public static class TaskQuery
     {
         TaskState.Started => "进行中", TaskState.Finished => "已完成", TaskState.Failed => "已失败", _ => "日志未记录",
     };
-    public static string MapLabel(string key) => MapPack.Maps.FirstOrDefault(m => m.Key == key)?.DisplayName ??
-        (key == "icebreaker" ? "破冰船（Icebreaker）" : key);
+    public static string MapLabel(string key) => MapPack.Maps.FirstOrDefault(m => m.Key == key)?.DisplayName ?? key;
     public static string RegionLabel(TaskMetadata m) => m.Regions.Length > 0
         ? string.Join("、", m.Regions.Select(MapLabel)) : m.RegionKnown ? "任意地区" : "地区未知";
 

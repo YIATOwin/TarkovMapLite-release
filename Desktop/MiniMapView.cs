@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using SkiaSharp;
 using static TarkovMapLite.MapRenderArt;
 
@@ -28,10 +30,19 @@ internal sealed class MiniMapView(MapRenderCache tiles) : Control
         var w = (float)Bounds.Width;
         var h = (float)Bounds.Height;
         var dpi = (float)(TopLevel.GetTopLevel(this)?.RenderScaling ?? 1);
-        // Flatten the crop on the UI thread. Only this small bitmap crosses to the compositor,
-        // so switching maps cannot leave another full-size floor pinned by the floating window.
-        using var surface = SKSurface.Create(new SKImageInfo((int)Math.Ceiling(w * dpi), (int)Math.Ceiling(h * dpi)));
-        var g = surface.Canvas;
+        // Draw into the small crop directly. Avalonia can then composite the whole bitmap
+        // with View.Opacity, which a raw Skia canvas lease bypasses on software rendering.
+        var size = new PixelSize((int)Math.Ceiling(w * dpi), (int)Math.Ceiling(h * dpi));
+        using var bitmap = new WriteableBitmap(size, new Vector(96 * dpi, 96 * dpi), PixelFormat.Bgra8888, AlphaFormat.Premul);
+        var info = new SKImageInfo(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using (var buffer = bitmap.Lock())
+        using (var surface = SKSurface.Create(info, buffer.Address, buffer.RowBytes))
+            DrawCrop(surface.Canvas, frame, w, h, dpi);
+        context.DrawImage(bitmap, new Rect(Bounds.Size));
+    }
+
+    private void DrawCrop(SKCanvas g, MiniMapFrame frame, float w, float h, float dpi)
+    {
         g.Clear(SKColors.Transparent);
         g.Scale(dpi);
         using var shape = new SKPath();
@@ -44,12 +55,6 @@ internal sealed class MiniMapView(MapRenderCache tiles) : Control
         else DrawWaiting(g, frame, w, h);
         using var edge = Stroke(Color.FromArgb(153, 183, 194), 2.5f, .65f);
         g.DrawPath(shape, edge);
-
-        using var snapshot = surface.Snapshot();
-        using var recorder = new SKPictureRecorder();
-        var canvas = recorder.BeginRecording(area);
-        canvas.DrawImage(snapshot, area);
-        context.Custom(new MapRender(new Rect(Bounds.Size), recorder.EndRecording()));
     }
 
     private static void DrawWaiting(SKCanvas g, MiniMapFrame frame, float w, float h)
@@ -77,11 +82,12 @@ internal sealed class MiniMapView(MapRenderCache tiles) : Control
         var area = SKRect.Create(x - player.X * scale, y - player.Y * scale,
             (float)map.ViewBoxWidth * scale, (float)map.ViewBoxHeight * scale);
         tiles.Draw(g, map, frame.Layer, frame.Floor ?? 0, area);
+        DrawingRenderer.Draw(g, frame.Markings, frame.Floor ?? 0, area, scale);
 
         var inset = _options.Round ? 44 : 19;
         var maxWidth = _options.Round
             ? 2 * MathF.Sqrt(y * y - MathF.Pow(y - inset + 14, 2)) - 8 : w - 24;
-        var floor = frame.Floor switch
+        var floor = map.DeckLabel(frame.Floor) ?? frame.Floor switch
         {
             null => "",
             0 => "地面",

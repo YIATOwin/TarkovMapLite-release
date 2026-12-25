@@ -135,7 +135,8 @@ internal sealed partial class TaskEditorWindow
     }
 
     private static string FloorName(JsonObject zone) => zone["floorKnown"]?.GetValue<bool>() == false
-        ? "楼层未知" : (zone["f"]?.GetValue<int>() ?? 0) switch
+        ? "楼层未知" : MapPack.Find(zone["m"]?.ToString())?.DeckLabel(zone["f"]?.GetValue<int>() ?? 0)
+        ?? (zone["f"]?.GetValue<int>() ?? 0) switch
         {
             0 => "地面",
             var f when f < 0 => $"地下 {-f} 层",
@@ -243,7 +244,7 @@ internal sealed partial class TaskEditorWindow
     {
         if (_map.SelectedItem is not MapProjection map) return;
         _canvas.SetMap(map, map.DisplayName);
-        _floor.ItemsSource = new[] { new Floor("", "地面", 0) }
+        _floor.ItemsSource = new[] { new Floor("", map.BaseLabel, 0) }
             .Concat(map.Layers.Select(l => new Floor(l.SvgLayer, l.Name, l.Floor))).ToArray();
         _floor.SelectedIndex = 0;
         Redraw();

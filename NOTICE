@@ -8,6 +8,12 @@ from the tarkov.dev tile images at https://assets.tarkov.dev/maps/.
 Those SVGs come from the tarkov.dev map resources (https://github.com/the-hideout/tarkov-dev),
 which in turn are traced from maps that belong to the game.
 
+  * Icebreaker artwork by TarkovBOT.eu, listed in the-hideout/tarkov-dev
+    src/data/maps.json. The 16 deck images were stitched from level 4 WebP
+    tiles served by https://takefu.cn/map/icebreaker/ using its atlas
+    registration. See docs/MAP-FLOORS.md for the crop and coordinate system.
+    Spawn, lock, loose loot and extraction data come from
+    https://json.tarkov.dev/pve/maps, maps_zh and items.
   * The PNGs here are derivatives (rendered at ~4000 px on the long edge,
     one image per floor with the ground layer hidden).
   * Reserve's Second_Floor through Fifth_Floor under Assets/maps/reserve/

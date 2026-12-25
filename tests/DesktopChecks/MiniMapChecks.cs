@@ -45,6 +45,13 @@ internal static partial class DesktopChecks
         Check(!MiniMapOptions.Load().Enabled && Get<MiniMapWindow?>(app, "_miniWindow") == null, "Overlay not opt-in");
         PlayerLocator.SetSetting("miniMap", """{"Width":800000,"SpanMeters":0,"Audience":"invalid"}""");
         Check(MiniMapOptions.Load() == new MiniMapOptions(), "Unsafe mini map preferences");
+        PlayerLocator.SetSetting("miniMap", """{"Locked":true,"Width":360}""");
+        Check(MiniMapOptions.Load() is { Locked: true, Width: 360, AutoFade: true, ActiveOpacity: 100, HoldSeconds: 3, IdleOpacity: 40 },
+            "Pre-fade preferences did not migrate");
+        PlayerLocator.SetSetting("miniMap", """{"HoldSeconds":-1,"ActiveOpacity":120,"IdleOpacity":0}""");
+        Check(MiniMapOptions.Load() == new MiniMapOptions(), "Invalid fade preferences");
+        PlayerLocator.SetSetting("miniMap", """{"HoldSeconds":10,"ActiveOpacity":65,"IdleOpacity":85}""");
+        Check(MiniMapOptions.Load() is { ActiveOpacity: 65, HoldSeconds: 10, IdleOpacity: 65 }, "Inverted opacity range");
         Call(app, "OpenSection", Section.MiniMap);
         await Task.Delay(170);
         var panel = Get<Control>(app, "_temporary");
@@ -63,7 +70,8 @@ internal static partial class DesktopChecks
         await Task.Delay(100);
         Check(window.View.Frame is { HasPosition: false } && window.View.Target == null, "Stale player on overlay");
         var options = MiniMapOptions.Load();
-        Check(options.Enabled && options.Round && !options.Locked, "Overlay defaults");
+        Check(options.Enabled && options.Round && !options.Locked &&
+              options is { AutoFade: true, ActiveOpacity: 100, HoldSeconds: 3, IdleOpacity: 40 }, "Overlay defaults");
         Check(MiniMapWindow.Place(new(-1920, 0, 1920, 1080), 1.5, 300, 240, new(-10, 1050)) == new PixelPoint(-450, 720),
             "DPI positioning on a secondary monitor");
         Check(MiniMapWindow.Place(new(0, 0, 1920, 1080), 1, 300, 300, null) == new PixelPoint(20, 20), "Position reset");
@@ -105,7 +113,7 @@ internal static partial class DesktopChecks
         var panel = Get<Control>(app, "_temporary");
         var controls = panel.GetVisualDescendants().ToArray();
         var inputs = controls.OfType<ComboBox>().ToArray();
-        var lockMouse = controls.OfType<CheckBox>().Last();
+        var lockMouse = controls.OfType<CheckBox>().Single(c => c.Content as string == "锁定位置并穿透鼠标");
         inputs[2].SelectedIndex = 1;
         Check(view.Target == frame.Destination("pmc"), "Audience selector");
         var index = Enumerable.Range(3, inputs[2].ItemCount - 3).First(i => inputs[2].Items[i]!.ToString()!.Contains("D-2"));
@@ -129,6 +137,7 @@ internal static partial class DesktopChecks
         Check(Math.Abs(view.Bounds.Width - 360) < 1 && Math.Abs(view.Bounds.Height - 270) < 1 &&
               MiniMapOptions.Load() is { Width: 360, SpanMeters: 100, Round: false, Locked: true, Audience: "pmc" },
             "Size or zoom preference lost");
+        await CheckMiniMapFade(app, window, controls, output);
         lockMouse.IsChecked = false;
         NativeShape(window, false, false);
         var original = view.Frame!;
@@ -155,9 +164,70 @@ internal static partial class DesktopChecks
         Console.WriteLine("PASS mini map shapes, live projection, guidance, settings, desktop isolation and native input styles");
     }
 
+    private static async Task CheckMiniMapFade(MainWindow app, MiniMapWindow window, Visual[] controls, string output)
+    {
+        var toggle = controls.OfType<CheckBox>().Single(c => c.Content as string == "定位后自动淡化");
+        var numbers = controls.OfType<NumericUpDown>().ToArray();
+        var view = window.View;
+        bool Opacity(double expected) => Math.Abs(view.Opacity - expected) < .001;
+        Check(toggle.IsChecked == true && numbers.Select(n => n.Value).SequenceEqual(new decimal?[] { 100, 3, 40 }),
+            "Unexpected default fade controls");
+        for (int i = 0; i < 42 && !Opacity(.4); i++)
+        {
+            await Task.Delay(100);
+            Call(app, "PollLocation");
+        }
+        Check(Opacity(.4), $"Polling prevented the default fade ({view.Opacity})");
+        await CaptureMini(window, output, "mini-faded");
+        using (var image = SkiaSharp.SKBitmap.Decode(Path.Combine(output, "mini-faded.png")))
+        {
+            var center = image.GetPixel(image.Width / 2, image.Height / 2).Alpha;
+            var map = image.GetPixel(image.Width / 4, image.Height / 4).Alpha;
+            Check(center is >= 101 and <= 103 && map is >= 101 and <= 103 && image.GetPixel(0, 0).Alpha == 0,
+                $"Expected 40% opacity on the rendered player and map, got {center}, {map}");
+        }
+        NativeShape(window, false, true);
+
+        var player = Get<PlayerLocator>(app, "_player");
+        var previous = player.Current!;
+        File.AppendAllText(Path.Combine(player.Folder, previous.File), "updated");
+        for (int i = 0; i < 50 && ReferenceEquals(previous, player.Current); i++) await Task.Delay(40);
+        Check(!ReferenceEquals(previous, player.Current) && player.Current!.X == previous.X && Opacity(1),
+            "New screenshot at the same position did not illuminate the overlay");
+
+        numbers[0].Value = 90;
+        numbers[1].Value = 1;
+        numbers[2].Value = 25;
+        Check(Opacity(.9) && MiniMapOptions.Load() is { AutoFade: true, ActiveOpacity: 90, HoldSeconds: 1, IdleOpacity: 25 },
+            "Custom opacity or duration was not applied");
+        await Task.Delay(660);
+        Call(app, "TestNewestScreenshot");
+        await Task.Delay(620);
+        Check(Opacity(.9), "Second screenshot did not restart the hold");
+        for (int i = 0; i < 35 && Opacity(.9); i++) await Task.Delay(20);
+        Check(view.Opacity is > .25 and < .9, $"Missing smooth fade ({view.Opacity})");
+        Call(app, "TestNewestScreenshot");
+        Check(Opacity(.9), "A new position must interrupt an in-progress fade immediately");
+        await Task.Delay(550);
+        Call(app, "UpdateLocationStatus");
+        await Task.Delay(920);
+        Check(Opacity(.25), $"Redrawing a manual preview should not restart the fade ({view.Opacity})");
+        toggle.IsChecked = false;
+        Call(app, "TestNewestScreenshot");
+        await Task.Delay(1400);
+        Check(Opacity(1) && !MiniMapOptions.Load().AutoFade && numbers.All(n => !n.IsEffectivelyEnabled),
+            "Disabled auto fade should stay opaque");
+        controls.OfType<Button>().Single(b => b.Content as string == "恢复自动").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        toggle.IsChecked = true;
+        Check(Opacity(.9), "Re-enabling fade did not restore preferences");
+        Console.WriteLine("PASS mini map idle opacity, polling, same-position captures, restart, interrupt and opt-out");
+    }
+
     private static async Task CheckRestoredMiniMap(MainWindow app)
     {
         var window = Get<MiniMapWindow>(app, "_miniWindow");
+        Check(Get<MiniMapOptions>(app, "_miniOptions") is { AutoFade: true, ActiveOpacity: 90, HoldSeconds: 1, IdleOpacity: 25 },
+            "Fade preferences lost on restart");
         Check(window.IsVisible && window.View.Frame is { Fix: null, Pinned: null } && Math.Abs(window.Width - 360) < 1,
             "Restore did not preserve the overlay independently of player state");
         Call(app, "OpenSection", Section.MiniMap);

@@ -100,6 +100,9 @@ internal sealed partial class MainWindow
         Add("出生点", LayerIcon.Spawn, UiTokens.PlayerSpawn, _canvas.ShowSpawns, v => _canvas.ShowSpawns = v);
         Add("危险区", LayerIcon.Hazard, UiTokens.Danger, _canvas.ShowHazards, v => _canvas.ShowHazards = v);
         Add("固定武器", LayerIcon.Weapon, UiTokens.TextMain, _canvas.ShowStatics, v => _canvas.ShowStatics = v);
+        _showDrawings = Check("手绘标记", _canvas.Drawings?.Visible != false, value => _canvas.Drawings?.Show(value));
+        _showDrawings.Content = Row(Chrome.Icon("pen", 18, Sand), Text("手绘标记（本图）"));
+        list.Children.Add(_showDrawings);
         list.Children.Add(Rule()); list.Children.Add(Heading("物资与容器"));
         void Group<T>(string label, LayerIcon glyph, IEnumerable<(T Key, string Name, LayerIcon Icon, Color Color)> source, HashSet<T> hidden, Action<bool> visibility)
         {
@@ -171,7 +174,7 @@ internal sealed partial class MainWindow
 
     private void UpdateLayerSummary()
     {
-        var label = CurrentMap?.Layers.FirstOrDefault(l => l.SvgLayer == _canvas.CurrentLayer)?.Name ?? "地面";
+        var label = CurrentMap?.Layers.FirstOrDefault(l => l.SvgLayer == _canvas.CurrentLayer)?.Name ?? CurrentMap?.BaseLabel ?? "地面";
         _layerSummary.Text = $"{CurrentMap?.DisplayName}  ·  {MapCanvas.FloorLabel(label)}";
     }
 

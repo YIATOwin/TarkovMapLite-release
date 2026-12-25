@@ -60,7 +60,7 @@ Write-Host ("  loose loot categories resolved: {0}" -f $maskOf.Count)
 
 $wanted = @(
     'factory','customs','woods','lighthouse','shoreline','reserve',
-    'interchange','streets-of-tarkov','ground-zero','terminal',
+    'interchange','streets-of-tarkov','ground-zero','terminal','icebreaker',
     'night-factory','infected-factory','ground-zero-21','ground-zero-tutorial',
     'the-labyrinth','the-lab','the-lab-dark','infected-lab'
 )

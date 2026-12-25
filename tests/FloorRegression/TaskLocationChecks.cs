@@ -8,7 +8,7 @@ internal static class TaskLocationChecks
     private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
     private static object? Call(object target, string name, params object?[] args) => target.GetType().GetMethod(name, Flags)!.Invoke(target, args);
     private static V Field<V>(object target, string name) => (V)target.GetType().GetField(name, Flags)!.GetValue(target)!;
-    private static void Apply(string text) => typeof(TarkovData).GetMethod("ApplyCache", Flags)!.Invoke(null, [text, true]);
+    private static void Apply(string text, bool seed = true) => typeof(TarkovData).GetMethod("ApplyCache", Flags)!.Invoke(null, [text, seed]);
     public static int Run(string? output)
     {
         var checks = 0;
@@ -21,7 +21,10 @@ internal static class TaskLocationChecks
         var reports = new List<object>();
         var noCoordinatesBefore = tasks.Values.Count(t => (t["zones"] as JsonArray)?.Count == 0);
         var restored = tasks.Values.Where(t => (t["zones"] as JsonArray)?.Count == 0 && allZones.Any(z => z.TaskId == t["id"]!.ToString())).ToArray();
-        Check(restored.Length == 56, "Coordinate-empty tasks on supported maps were not all recovered: " + restored.Length + "; zones: " + allZones.Length);
+        Check(restored.Length == 57, "Coordinate-empty tasks on supported maps were not all recovered: " + restored.Length + "; zones: " + allZones.Length);
+        var atom = TarkovData.ZonesByMap["icebreaker"].Where(z => z.TaskId == "69ce1f84ebbdbf36a200627c").ToArray();
+        Check(atom.Length == 3 && atom.All(z => z.FloorKnown) && atom.Select(z => z.Floor).Order().SequenceEqual([-4, -3, -1]),
+            "Peaceful Atom should have three distinct, located decks");
         foreach (var position in TaskLocations.All.Where(p => tasks.ContainsKey(p.TaskId) && MapPack.Find(p.Map) != null))
         {
             var zones = TarkovData.ZonesByMap.GetValueOrDefault(position.Map) ?? [];
@@ -92,7 +95,15 @@ internal static class TaskLocationChecks
         Check(TaskLocations.ReadApi(conflicting).Count == 0, "Known conflicting point returned through live parser");
 
         var old = JsonNode.Parse(seedText)!.AsObject(); old["schema"] = 12;
-        Apply(old.ToJsonString());
+        foreach (var name in new[] { "spawns", "scenes", "extracts" }) old[name]!.AsObject().Remove("icebreaker");
+        var oldAtom = old["tasks"]!.AsArray().Single(t => t?["id"]?.ToString() == "69ce1f84ebbdbf36a200627c")!;
+        oldAtom["meta"]!["Regions"] = new JsonArray("69af492a4819ea4ba10a69c5");
+        Apply(old.ToJsonString(), seed: false);
+        Check(TarkovData.TaskMetadata["69ce1f84ebbdbf36a200627c"].Regions.SequenceEqual(["icebreaker"]),
+            "Cached map ID was displayed as a duplicate ship region");
+        Check(TarkovData.SceneToMap["icebreaker"] == "icebreaker" && TarkovData.SpawnPoints["icebreaker"].Count > 0 &&
+            TarkovData.Extracts["icebreaker"].Single().Project(MapPack.Find("icebreaker")!).FloorLayer == "Helipad",
+            "Old offline cache did not acquire Icebreaker data");
         Check(TarkovData.ZonesByMap["factory"].Any(z => z.TaskId == postman), "Existing cache did not gain offline coordinates");
         Apply(seedText);
         PlayerLocator.SetSetting("taskFilter", ""); PlayerLocator.SetSetting("view", "");

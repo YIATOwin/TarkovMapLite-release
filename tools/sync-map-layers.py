@@ -42,6 +42,9 @@ def main():
     upstream = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8-sig'))
     sources = {m['normalizedName']: next((x for x in m['maps'] if x.get('projection') == 'interactive'), None)
                for m in upstream}
+    # The ship has a named default deck and calibrated height bands. Its source
+    # uses numeric tile prefixes instead of the story catalogue's layer IDs.
+    existing = json.loads((assets / 'floor-extents.json').read_text(encoding='utf-8-sig'))
     rules = {}
     derived = {
         'reserve': ('reserve-tiles', {'Second_Floor', 'Third_Floor', 'Fourth_Floor', 'Fifth_Floor'}),
@@ -62,6 +65,9 @@ def main():
             return image.size
 
     for m in maps:
+        if m.get('baseLayer'):
+            rules[m['key']] = existing[m['key']]
+            continue
         source = sources.get(physical(m))
         if not source or not source.get('layers'):
             # Single-floor sources (Terminal) must not advertise ground companion groups.

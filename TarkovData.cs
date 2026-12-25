@@ -173,6 +173,7 @@ public static class TarkovData
         ["65b8d6f5cdde2479cb2a3125"] = "ground-zero-21",
         ["68236e8153654e8c1200798a"] = "ground-zero-tutorial",
         ["65cc8f81a9aac3e77d0cfd3e"] = "terminal",
+        ["69af492a4819ea4ba10a69c5"] = "icebreaker",
     };
 
     public static Dictionary<string, List<ZoneShape>> ZonesByMap { get; private set; } = new();
@@ -202,7 +203,7 @@ public static class TarkovData
     /// <summary>当前用的是打包进 exe 的静态数据（没有缓存、也没联网时）。</summary>
     public static bool FromSeed { get; private set; }
     /// <summary>缓存格式版本：老的内置数据升到这里就要强制刷新一次。</summary>
-    public const int CurrentSchema = 14;   // 14: 目标 ID 和任务坐标补全；旧缓存启动时也合并离线坐标
+    public const int CurrentSchema = 15;   // 15: 新增破冰船，旧缓存未保存该图的场景、物资与撤离点
     public static int Schema { get; private set; }
 
     private static string CachePath
@@ -276,15 +277,38 @@ public static class TarkovData
             }
         }
         ItemNames = items;
-        SpawnPoints = PackSpawns(ReadSpawns(root["spawns"]));
-        SceneToMap = ReadScenes(root["scenes"]);
-        Extracts = ProjectMarkers(ReadMarkers(root["extracts"]));
+        var extras = new MapExtras
+        {
+            Spawns = ReadSpawns(root["spawns"]),
+            Scenes = ReadScenes(root["scenes"]),
+            Extracts = ReadMarkers(root["extracts"])
+        };
+        if (!seed) FillMissingShipData(extras);
+        SpawnPoints = PackSpawns(extras.Spawns);
+        SceneToMap = extras.Scenes;
+        Extracts = ProjectMarkers(extras.Extracts);
         Transits = ProjectMarkers(ReadMarkers(root["transits"]));
         BtrStops = ProjectMarkers(ReadMarkers(root["btrStops"]));
         FromSeed = seed;
         Status = seed
             ? $"内置数据 {FetchedAt:MM-dd}（未联网）"
             : $"任务数据 {FetchedAt:MM-dd HH:mm}";
+    }
+
+    // Older caches excluded maps outside the previous pack. Keep their tasks and
+    // other maps intact even if the map endpoint is unavailable during upgrade.
+    private static void FillMissingShipData(MapExtras extras)
+    {
+        const string key = "icebreaker";
+        if (extras.Scenes.ContainsKey(key) && extras.Extracts.ContainsKey(key)) return;
+        if (Assets.ReadText("data-seed.json") is not { } seed || JsonNode.Parse(seed) is not JsonObject root) return;
+        extras.Scenes.TryAdd(key, key);
+        if (root["extracts"]?[key] is JsonArray exits &&
+            ReadMarkers(new JsonObject { [key] = exits.DeepClone() }).TryGetValue(key, out var markers))
+            extras.Extracts.TryAdd(key, markers);
+        if (root["spawns"]?[key] is JsonObject items &&
+            ReadSpawns(new JsonObject { [key] = items.DeepClone() }).TryGetValue(key, out var spawns))
+            extras.Spawns.TryAdd(key, spawns);
     }
 
     public static async Task<bool> RefreshAsync()
@@ -403,6 +427,7 @@ public static class TarkovData
                 // 拿不到不影响任务本身
             }
 
+            FillMissingShipData(extras);
             var cache = new JsonObject
             {
                 ["fetched"] = DateTime.Now.ToString("o"),
@@ -485,8 +510,9 @@ public static class TarkovData
             traders[id] = t["trader"]?.GetValue<string>() ?? "";
             var taskZones = TaskLocations.Merge(t);
             var meta = TaskLocations.CorrectMetadata(id, t["meta"]?.Deserialize<TaskMetadata>() ?? SeedMetadata.Value.GetValueOrDefault(id) ?? new());
-            var regionKeys = meta.Regions.Concat(taskZones
-                .Select(z => TarkovMapLite.TaskMetadata.RegionKey(z?["m"]?.ToString())))
+            // A previously unsupported region can still be stored as a raw map ID in an old cache.
+            var regionKeys = meta.Regions.Concat(taskZones.Select(z => z?["m"]?.ToString() ?? ""))
+                .Select(TarkovMapLite.TaskMetadata.RegionKey)
                 .Where(k => !string.IsNullOrEmpty(k)).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
             var traderLabel = TarkovMapLite.TaskMetadata.TraderLabel(traders[id]);
             metadata[id] = meta with

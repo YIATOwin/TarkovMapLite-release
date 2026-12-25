@@ -10,6 +10,11 @@ internal sealed record MiniMapOptions
     public bool Enabled { get; init; }
     public bool Round { get; init; } = true;
     public bool Locked { get; init; }
+    public bool AutoFade { get; init; } = true;
+    public int ActiveOpacity { get; init; } = 100;
+    public int HoldSeconds { get; init; } = 3;
+    public int IdleOpacity { get; init; } = 40;
+    public const int MinOpacity = 5, MaxHoldSeconds = 60;
     public int Width { get; init; } = 300;
     public int SpanMeters { get; init; } = 200;
     public string Audience { get; init; } = "";
@@ -23,8 +28,12 @@ internal sealed record MiniMapOptions
             var json = PlayerLocator.GetSetting("miniMap");
             if (string.IsNullOrEmpty(json)) return new();
             var o = JsonSerializer.Deserialize<MiniMapOptions>(json) ?? new();
+            var active = o.ActiveOpacity is >= MinOpacity and <= 100 ? o.ActiveOpacity : 100;
             return o with
             {
+                ActiveOpacity = active,
+                HoldSeconds = o.HoldSeconds is >= 1 and <= MaxHoldSeconds ? o.HoldSeconds : 3,
+                IdleOpacity = Math.Min(active, o.IdleOpacity is >= MinOpacity and <= 100 ? o.IdleOpacity : 40),
                 Width = Sizes.Contains(o.Width) ? o.Width : 300,
                 SpanMeters = Spans.Contains(o.SpanMeters) ? o.SpanMeters : 200,
                 Audience = o.Audience is "pmc" or "scav" ? o.Audience : ""
@@ -41,6 +50,7 @@ internal sealed record MiniMapOptions
 internal sealed record MiniMapFrame(MapProjection Map, PlayerLocator.Fix? Fix, PointF? Player,
     PointF? Forward, int? Floor, string Mode, IReadOnlyList<MapMarker> Exits, MapMarker? Pinned)
 {
+    public DrawingSnapshot? Markings { get; init; }
     public bool HasPosition => Fix != null && Player is { } p && p.X >= 0 && p.Y >= 0 &&
                                p.X <= Map.ViewBoxWidth && p.Y <= Map.ViewBoxHeight;
 

@@ -44,6 +44,11 @@ public sealed class MapProjection
     public double Rotation { get; init; }
     public double[][] Bounds { get; init; } = Array.Empty<double[]>();
     public double[] ViewBox { get; init; } = new double[4];
+    // Some maps use a named deck as floor zero. It still lives in base.png and has an empty selection key.
+    public MapLayer? BaseLayer { get; init; }
+    public string BaseLabel => BaseLayer?.Name ?? "地面";
+    public string? DeckLabel(int? floor) => BaseLayer == null || floor == null ? null
+        : floor == 0 ? BaseLabel : Layers.FirstOrDefault(l => l.Floor == floor)?.Name;
     public IReadOnlyList<MapLayer> Layers { get; init; } = Array.Empty<MapLayer>();
 
     /// <summary>

@@ -26,7 +26,7 @@ internal sealed partial class MainWindow
         var mode = _testFix != null ? "测试" : _raidMapKey.Length == 0 ? "临时" :
             _player.ReadProblem ? "上次" : "";
         return new MiniMapFrame(map, fix, fix == null ? null : _canvas.PlayerPosition,
-            _canvas.PlayerForward, _canvas.PlayerFloor, mode, exits, _pinnedExit);
+            _canvas.PlayerForward, _canvas.PlayerFloor, mode, exits, _pinnedExit) { Markings = _drawings.For(map).Snapshot(map) };
     }
 
     private void SyncMiniMap()
@@ -41,7 +41,7 @@ internal sealed partial class MainWindow
             _miniWindow = window;
             window.Configure(_miniOptions);
             PositionMiniMap();
-            window.View.Update(frame, _miniOptions);
+            window.UpdateFrame(frame, _miniOptions);
             window.Closed += (_, _) =>
             {
                 if (_miniWindow != window) return;
@@ -52,7 +52,7 @@ internal sealed partial class MainWindow
             };
             window.Show();
         }
-        else _miniWindow.View.Update(frame, _miniOptions);
+        else _miniWindow.UpdateFrame(frame, _miniOptions);
     }
 
     private void PositionMiniMap()
@@ -105,6 +105,51 @@ internal sealed partial class MainWindow
     private sealed record ExitChoice(string Label, string Audience, MapMarker? Exit = null)
     {
         public override string ToString() => Label;
+    }
+
+    private Control BuildMiniMapFadeSettings()
+    {
+        static NumericUpDown Number(int value, int min, int max, int step) => new()
+        {
+            Minimum = min, Maximum = max, Increment = step, Value = value,
+            ClipValueToMinMax = true, FormatString = "0",
+            ParsingNumberStyle = System.Globalization.NumberStyles.Integer,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            TextAlignment = Avalonia.Media.TextAlignment.Center,
+            Padding = new Thickness(4), CornerRadius = new CornerRadius(7),
+            Background = Raised, BorderBrush = Line
+        };
+
+        var active = Number(_miniOptions.ActiveOpacity, _miniOptions.IdleOpacity, 100, 5);
+        var hold = Number(_miniOptions.HoldSeconds, 1, MiniMapOptions.MaxHoldSeconds, 1);
+        var idle = Number(_miniOptions.IdleOpacity, MiniMapOptions.MinOpacity, _miniOptions.ActiveOpacity, 5);
+        var fields = Stack(
+            GridOf("*,136", Text("定位后不透明度 (%)"), active),
+            GridOf("*,136", Text("停留时间 (秒)"), hold),
+            GridOf("*,136", Text("淡化后不透明度 (%)"), idle));
+        fields.IsEnabled = _miniOptions.AutoFade;
+        var toggle = Check("定位后自动淡化", _miniOptions.AutoFade, enabled =>
+        {
+            fields.IsEnabled = enabled;
+            ConfigureMiniMap(_miniOptions with { AutoFade = enabled });
+        });
+        active.ValueChanged += (_, _) =>
+        {
+            if (active.Value is not { } value) return;
+            idle.Maximum = value;
+            ConfigureMiniMap(_miniOptions with { ActiveOpacity = (int)value });
+        };
+        hold.ValueChanged += (_, _) =>
+        {
+            if (hold.Value is { } value) ConfigureMiniMap(_miniOptions with { HoldSeconds = (int)value });
+        };
+        idle.ValueChanged += (_, _) =>
+        {
+            if (idle.Value is not { } value) return;
+            active.Minimum = value;
+            ConfigureMiniMap(_miniOptions with { IdleOpacity = (int)value });
+        };
+        return Stack(toggle, fields, Note("每次新定位重新计时。不透明度越低，遮挡越少。"));
     }
 
     private Control BuildMiniMapSettings()
@@ -189,10 +234,11 @@ internal sealed partial class MainWindow
         _refreshMiniPanel(MiniFrame());
 
         return Scroll(Stack(GridOf("*,Auto", enabled, reset), status, locked,
-            Note("解锁后拖动小地图调整位置。锁定后鼠标可直接操作下方窗口。主窗口最小化后仍显示。"),
+            Note("解锁可拖动。主窗口最小化后仍显示小地图。"),
             Rule(), Heading("窗口形状"), GridOf("*,*", round, rectangle),
             GridOf("*,*", Stack(Heading("窗口宽度"), width), Stack(Heading("缩放 · 横向范围"), range)),
-            Note("范围越小，地图越放大。每次截图后以新位置为中心，自动跟随所在楼层。"),
+            Note("范围越小，地图越放大。截图后自动跟随位置和楼层。"),
+            Rule(), BuildMiniMapFadeSettings(),
             Rule(), mapTitle, target, guide,
             Note("绿箭头指向范围外的目标，进入范围后显示撤离图标。↑ ↓ 提示楼层差。指定目标在新一局解除。仅指示直线方向，开放条件与路线请以局内为准。"),
             Rule(), GridOf("*,*", Wide(Btn("测试截图", TestNewestScreenshot)),

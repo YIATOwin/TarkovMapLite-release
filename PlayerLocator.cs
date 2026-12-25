@@ -50,7 +50,7 @@ public sealed class PlayerLocator
 
     public event Action? Changed;
 
-    private static string SettingsFile
+    internal static string SettingsFile
     {
         get
         {

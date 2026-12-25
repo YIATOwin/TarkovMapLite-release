@@ -28,10 +28,13 @@ internal static class StoryTaskChecks
         Check(StoryTasks.FloorOf(MapPack.Find("interchange")!, "First_Floor") == 1, "Story floor semantic conversion failed");
         Check(StoryTasks.AllSeries.SelectMany(s => s.Tasks).SelectMany(t => t.Zones)
             .Where(z => z.SourceFloorIndex == -1).All(z => z.Layer == ""), "Source floor indexes were treated as storeys");
-        Check(StoryTasks.Entries.Any(t => TaskQuery.Tags(t, TaskState.None, false).Contains("底图未收录")), "Unavailable Icebreaker base map was silently substituted");
+        var ship = StoryTasks.Zones("boreas", "icebreaker");
+        Check(ship.Count == 19 && ship.All(z => z.FloorKnown), "Boreas target lost its deck");
+        Check(ship.Any(z => z.Floor == 0) && ship.Any(z => z.Floor < 0) && ship.Any(z => z.Floor > 0),
+            "Boreas decks collapsed onto the default layer");
         var totalZones = StoryTasks.AllSeries.Sum(s => MapPack.Maps.Select(m => m.Data).Distinct().Sum(m => StoryTasks.Zones(s.Id, m).Count));
-        Check(totalZones == 118, "Unexpected loss of supported-map coordinate groups");
-        foreach (var mapKey in new[] { "reserve", "reserve-tiles", "factory", "interchange" })
+        Check(totalZones == 137, "Unexpected loss of supported-map coordinate groups");
+        foreach (var mapKey in new[] { "reserve", "reserve-tiles", "factory", "interchange", "icebreaker" })
         {
             var map = MapPack.Find(mapKey)!;
             foreach (var zone in StoryTasks.AllSeries.SelectMany(s => StoryTasks.Zones(s.Id, map.Data)))

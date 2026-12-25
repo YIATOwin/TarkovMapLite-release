@@ -113,6 +113,52 @@ internal static class MapChecks
             Release(center);
             Check(canvas.Zoom == 1 && Near(center, canvas.ScreenAt(world)), "double-click reset failed");
 
+            var sketches = new MapDrawings();
+            var page = sketches.For(reserve);
+            canvas.Drawings = page;
+            page.Editing = true;
+            canvas.PenColor = 3;
+            var end = new PointF(center.X + 50, center.Y + 35);
+            Press(center); Drag(new(center.X + 22, center.Y - 24)); Release(end);
+            Check(!canvas.InStroke && page.Lines.Length == 1 && page.Lines[0].Color == 3 &&
+                page.Lines[0].Floor == 0 && page.Lines[0].Points.Length == 6, "pen did not commit one stroke");
+            var line = page.Lines[0].Points;
+            Check(Near(center, canvas.ScreenAt(new(line[0], line[1]))) &&
+                Near(end, canvas.ScreenAt(new(line[4], line[5]))), "drawing moved the canvas");
+            Check(!Render("drawing-active").SequenceEqual(basePixels), "drawing not rendered");
+            var tiles = MapPack.Find("reserve-tiles")!;
+            var pixelsOnTiles = page.Snapshot(tiles).Lines.Single().Points;
+            var back = MapPack.FromImage(tiles, pixelsOnTiles[0], pixelsOnTiles[1]);
+            Check(sketches.For(tiles) == page && Near(new((float)back.X, (float)back.Z), world), "variant lost drawing coordinates");
+            var other = sketches.For(MapPack.Find("customs")!);
+            Check(other.Lines.Length == 0 && !other.Editing && !other.CanUndo, "map histories shared");
+            Press(center); Drag(end); canvas.CancelStroke(); Release(end);
+            Check(page.Lines.Length == 1, "cancel committed partial line");
+            canvas.SetLayer("Bunkers");
+            canvas.RefreshDrawing();
+            canvas.PenColor = 1;
+            Press(end, 2); Drag(center); Release(center);
+            Check(page.Lines.Length == 2 && page.Lines[1].Floor == -1 && page.Lines[1].Color == 1,
+                "wrong drawing deck / color");
+            Render("drawing-floor");
+            page.ClearFloor(-1);
+            Check(page.Lines.Length == 1 && page.Lines[0].Floor == 0, "clear removed other floors");
+            page.Undo(); Check(page.Lines.Length == 2, "undo clear");
+            page.Redo(); Check(page.Lines.Length == 1, "redo clear");
+            page.Undo(); page.Undo();
+            Press(end); Release(end);
+            Check(page.Lines.Length == 2 && !page.CanRedo, "branch edit did not discard redo");
+            page.Show(false);
+            Check(!page.Editing && page.Snapshot(reserve).Lines.Length == 0 && other.Visible, "per-map visibility");
+            sketches.Flush();
+            var restored = new MapDrawings().For(reserve);
+            Check(!restored.Visible && restored.Lines.Length == 2 && restored.Lines[0].Points.SequenceEqual(line),
+                "lost saved map drawings");
+            page.Show(true); page.ClearFloor(-1); page.ClearFloor(0); sketches.Flush();
+            canvas.Drawings = null;
+            canvas.SetMap(reserve, reserve.DisplayName);
+            Check(basePixels.SequenceEqual(Render()), "cleared drawings left pixels");
+
             var basement = canvas.FloorButtons().Single(b => b.Floor == -1);
             canvas.FloorRequested += canvas.SetLayer;
             Press(new(basement.Box.X + 4, basement.Box.Y + 4));
@@ -233,6 +279,25 @@ internal static class MapChecks
             host.UpdateLayout();
             Check(canvas.FloorButtons().Max(b => b.Box.Bottom) + 4 < canvas.Bounds.Height - 182,
                 "compact floor buttons overlap zoom controls");
+            var ice = MapPack.Find("icebreaker")!;
+            canvas.SetMap(ice, ice.DisplayName);
+            var buttons = canvas.FloorButtons().ToArray();
+            Check(buttons.Length == 16 && buttons.All(b => b.Box.Left > 0 && b.Box.Bottom < canvas.Bounds.Height - 182
+                && canvas.FloorAt(new(b.Box.Left + 2, b.Box.Top + 3)) == b.Layer), "Compact ship deck rail");
+            Check(TaskMetadata.RegionKey("69af492a4819ea4ba10a69c5") == ice.Data, "Ship ID mapping");
+            var markers = MapMarkers.For(ice);
+            Check(markers.Spawns.Count == 56 && markers.Loose.Count == 78 && markers.Spawns.All(s => s.FloorLayer != null)
+                && markers.Loose.All(p => p.FloorLayer != null), "Ship point heights");
+            var doors = MapDoors.For(ice).Doors;
+            Check(doors.Count == 11 && doors.All(d => d.FloorLayer != null), "Ship door heights");
+            var exit = TarkovData.Extracts[ice.Data].Single().Project(ice);
+            Check(exit.FloorLayer == "Helipad" && Near(exit.Screen, new(505.28f, 463.28f)), "Helipad misaligned");
+            var heights = new[] { 2, 4, 7, 10, 12, 16, 18.4, 21, 24, 27, 30, 32, 35, 38, 41, 45 };
+            foreach (var (deck, _, number, _) in buttons)
+            {
+                Check(TarkovData.FloorOfHeight(ice.Data, 0, 0, heights[number + 6]) == number &&
+                    canvas.ShowFloor(number) && canvas.CurrentLayer == deck, "Ship deck selection " + deck);
+            }
             canvas.SetMap(null, "");
             Check(cache.Count == 0 && cache.PixelBytes == 0, "shutdown retained decoded maps");
             Console.WriteLine($"PASS: {checks} Avalonia map checks ({renders} floor renders, input, animation, markers, editor, cache).");

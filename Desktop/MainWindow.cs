@@ -194,7 +194,7 @@ internal sealed partial class MainWindow : Window
             _searchTimer.Stop(); _searchTimer.Start();
         };
         _search.GotFocus += (_, _) => { if (!string.IsNullOrWhiteSpace(_search.Text)) SearchNow(); };
-        var header = GridOf("Auto,Auto,*,Auto,Auto", _brand, mapBtn, _search, _variantButton, _offerBadge);
+        var header = GridOf("Auto,Auto,*,Auto,Auto,Auto", _brand, mapBtn, DrawingHeader(), _penButton, _variantButton, _offerBadge);
         _brand.Margin = new Thickness(0, 0, 14, 0);
         return new Border { Child = header, Background = Surface, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(18, 0, 12, 0) };
     }
@@ -228,6 +228,7 @@ internal sealed partial class MainWindow : Window
         if (page != Section.MiniMap) _refreshMiniPanel = null;
         LayoutTaskDrawer();
         if (_temporary != null) { _pages.Children.Remove(_temporary); _temporary = null; }
+        _showDrawings = null;
         _temporary = page switch
         {
             Section.Maps => BuildMaps(),
@@ -278,6 +279,8 @@ internal sealed partial class MainWindow : Window
         var map = MapPack.Resolve(key, preferDefault);
         if (map == null || map.Key == CurrentMap?.Key) return;
         _canvas.SetMap(map, map.DisplayName);
+        _canvas.Drawings = _drawings.For(map);
+        RefreshPen();
         _canvas.SetLayer("");
         ApplyMap(false);
     }
@@ -325,6 +328,7 @@ internal sealed partial class MainWindow : Window
 
     private void OnMapViewChanged()
     {
+        if (_canvas.Drawing) RefreshPen();
         if (Ready && CurrentMap != null && _state.Panel == Section.Layers) UpdateLayerSummary();
     }
 
@@ -376,6 +380,7 @@ internal sealed partial class MainWindow : Window
     private void ShutdownWorkspace()
     {
         _closed = true;
+        _drawings.Flush();
         CloseMiniMap();
         StopTracking(); _lifetime.Cancel();
         _toastTimer.Stop(); _searchTimer.Stop();
@@ -392,15 +397,17 @@ internal sealed partial class MainWindow : Window
     private void WindowKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.F)
-        { _search.Focus(); _search.SelectAll(); e.Handled = true; return; }
+        { if (_canvas.Drawing) SetDrawing(false); _search.Focus(); _search.SelectAll(); e.Handled = true; return; }
         if (e.Source is ComboBox { IsDropDownOpen: true } || (e.Source as Control)?.FindAncestorOfType<ComboBox>() is { IsDropDownOpen: true }) return;
         if (e.Key == Key.Escape)
         {
+            if (_canvas.Drawing) { SetDrawing(false); e.Handled = true; return; }
             if (_state.Panel == Section.Tasks && !string.IsNullOrEmpty(_currentTaskId)) CloseTaskDetails();
             else OpenSection(Section.None);
             _canvas.Focus(); e.Handled = true; return;
         }
         if (e.Source is TextBox or ComboBox || (e.Source as Control)?.FindAncestorOfType<TextBox>() != null) return;
+        if (DrawingKey(e)) { e.Handled = true; return; }
         if (e.KeyModifiers == KeyModifiers.Control && CurrentMap is { } map && e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.D0 or Key.NumPad0)
         {
             if (e.Key is Key.D0 or Key.NumPad0) MapCalibration.Clear(map.Key);

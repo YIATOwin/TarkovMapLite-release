@@ -104,6 +104,9 @@ internal sealed partial class MainWindow
         _testFix = null;
         _previewMapKey = _player.Current != null && _raidMapKey.Length == 0 ? CurrentMap?.Key ?? "" : "";
         UpdatePlayerMarker();
+        // Follow a confirmed ship fix once. Polling and manual deck browsing must not fight each other.
+        if (CurrentMap is { BaseLayer: not null } ship && ship.Data == _raidMapKey && _canvas.PlayerFloor is { } deck)
+            _canvas.ShowFloor(deck);
         UpdateLocationStatus();
     }
 
@@ -197,7 +200,7 @@ internal sealed partial class MainWindow
         if (fix == null) { _state.Location = _player.Status; return; }
         var map = MapPack.Find(_canvas.PlayerMapKey);
         string mode = _testFix != null ? "测试预览" : _raidMapKey.Length == 0 ? "临时投影 · " + map?.DisplayName : "玩家";
-        var floor = _canvas.PlayerFloor switch { null => "", -1 => "地下", 0 => "地面", int f => $"{f + 1} 层" };
+        var floor = map?.DeckLabel(_canvas.PlayerFloor) ?? _canvas.PlayerFloor switch { null => "", -1 => "地下", 0 => "地面", int f => $"{f + 1} 层" };
         if (_player.ReadProblem && _testFix == null) mode = _player.Status + " · 上次位置";
         if (map != null && CurrentMap?.Key != map.Key) mode = $"切回{map.DisplayName}查看位置";
         else if (_canvas.PlayerPosition is { } p && map != null && (p.X < 0 || p.Y < 0 || p.X > map.ViewBoxWidth || p.Y > map.ViewBoxHeight))

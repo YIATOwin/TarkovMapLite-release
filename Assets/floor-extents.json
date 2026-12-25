@@ -1687,5 +1687,208 @@
         ]
       }
     ]
+  },
+  "icebreaker": {
+    "layers": [
+      {
+        "layer": "Control_Room",
+        "level": -6,
+        "extents": [
+          {
+            "height": [
+              -10000,
+              3.55
+            ]
+          }
+        ]
+      },
+      {
+        "layer": "Engine_Room",
+        "level": -5,
+        "extents": [
+          {
+            "height": [
+              3.55,
+              5.65
+            ]
+          }
+        ]
+      },
+      {
+        "layer": "Engine_Room_upper",
+        "level": -4,
+        "extents": [
+          {
+            "height": [
+              5.65,
+              8.75
+            ]
+          }
+        ]
+      },
+      {
+        "layer": "Fuel_Pumps_lower",
+        "level": -3,
+        "extents": [
+          {
+            "height": [
+              8.75,
+              11.85
+            ]
+          }
+        ]
+      },
+      {
+        "layer": "Fuel_Pumps",
+        "level": -2,
+        "extents": [
+          {
+            "height": [
+              11.85,
+              14.95
+            ]
+          }
+        ]
+      },
+      {
+        "layer": "Storage_Security",
+        "level": -1,
+        "extents": [
+          {
+            "height": [
+              14.95,
+              18
+            ]
+          }
+        ]
+      },
+      {
+        "layer": "Helipad",
+        "level": 1,
+        "extents": [
+          {
+            "height": [
+              19.565,
+              22.15
+            ]
+          },
+          {
+            "height": [
+              22.15,
+              24.06
+            ],
+            "bounds": [
+              [
+                [
+                  -5.0,
+                  -73.71
+                ],
+                [
+                  5.55,
+                  -58.35
+                ],
+                "Heli"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "layer": "Gym_Canteen",
+        "level": 2,
+        "extents": [
+          {
+            "height": [
+              22.15,
+              25.25
+            ]
+          }
+        ]
+      },
+      {
+        "layer": "Accommodation_lower",
+        "level": 3,
+        "extents": [
+          {
+            "height": [
+              25.25,
+              28.25
+            ]
+          }
+        ]
+      },
+      {
+        "layer": "Accommodation_mid",
+        "level": 4,
+        "extents": [
+          {
+            "height": [
+              28.25,
+              31.35
+            ]
+          }
+        ]
+      },
+      {
+        "layer": "Accommodation_upper",
+        "level": 5,
+        "extents": [
+          {
+            "height": [
+              31.35,
+              34.45
+            ]
+          }
+        ]
+      },
+      {
+        "layer": "Officers_Deck",
+        "level": 6,
+        "extents": [
+          {
+            "height": [
+              34.45,
+              37.55
+            ]
+          }
+        ]
+      },
+      {
+        "layer": "Stairs_blocked",
+        "level": 7,
+        "extents": [
+          {
+            "height": [
+              37.55,
+              40
+            ]
+          }
+        ]
+      },
+      {
+        "layer": "Bridge",
+        "level": 8,
+        "extents": [
+          {
+            "height": [
+              40,
+              43.75
+            ]
+          }
+        ]
+      },
+      {
+        "layer": "Bridge_Roof",
+        "level": 9,
+        "extents": [
+          {
+            "height": [
+              43.75,
+              10000
+            ]
+          }
+        ]
+      }
+    ]
   }
 }

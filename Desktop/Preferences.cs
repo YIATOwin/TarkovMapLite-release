@@ -39,10 +39,12 @@ internal sealed partial class MainWindow
             {
                 case MobileAction.SetMap: SelectMap(action.Value, false); break;
                 case MobileAction.SetFloor: _canvas.SetLayer(action.Value); break;
+                case "drawing": ReadPhoneDrawing(action.Value); break;
             }
         }
         var s = _mobile.State;
         s.Map = CurrentMap; s.Layer = _canvas.CurrentLayer;
+        s.DrawingsJson = CurrentMap == null ? null : _canvas.Drawings?.Snapshot(CurrentMap).MobileJson;
         s.Extracts = _canvas.Extracts; s.Transits = _canvas.Transits;
         s.Player = _canvas.PlayerPosition; s.PlayerForward = _canvas.PlayerForward;
         s.PlayerMapKey = _canvas.PlayerMapKey; s.PlayerPreview = _testFix != null || _previewMapKey.Length > 0;

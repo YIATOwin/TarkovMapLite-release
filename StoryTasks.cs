@@ -75,7 +75,7 @@ public static class StoryTasks
     public static int? FloorOf(MapProjection map, string? sourceLayer)
     {
         if (sourceLayer == null) return null;
-        if (sourceLayer.Length == 0) return 0; // source -1 means BASE, never basement
+        if (sourceLayer.Length == 0 || sourceLayer == map.BaseLayer?.SvgLayer) return 0; // source -1 means BASE, never basement
         var exact = map.Layers.FirstOrDefault(l => l.SvgLayer == sourceLayer);
         if (exact != null) return exact.Floor;
         var level = MapFloors.NumberOfLayer(sourceLayer);

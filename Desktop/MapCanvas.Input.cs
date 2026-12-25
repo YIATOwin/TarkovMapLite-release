@@ -92,13 +92,15 @@ internal sealed partial class MapCanvas
         if (_map == null) return;
         var p = PositionOf(e);
         var key = e.GetCurrentPoint(this).Properties.PointerUpdateKind;
+        if (InStroke || _dragging) { e.Handled = true; return; }
         if (key == PointerUpdateKind.RightButtonPressed && EditorEnabled)
         {
             EditorAdd?.Invoke(WorldAt(p));
             e.Handled = true;
             return;
         }
-        if (key is not (PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.MiddleButtonPressed)) return;
+        if (key is not (PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.MiddleButtonPressed)
+            && !(Drawing && key == PointerUpdateKind.RightButtonPressed)) return;
         Focus();
         e.Handled = true;
         var left = key == PointerUpdateKind.LeftButtonPressed;
@@ -106,6 +108,11 @@ internal sealed partial class MapCanvas
         {
             if (FloorRequested == null) SetLayer(requested);
             else FloorRequested.Invoke(requested);
+            return;
+        }
+        if (left && Drawing)
+        {
+            BeginStroke(e.Pointer, p);
             return;
         }
         var index = left ? EditorHit(p) : -1;
@@ -132,6 +139,12 @@ internal sealed partial class MapCanvas
     {
         base.OnPointerMoved(e);
         var point = _mouse = PositionOf(e);
+        if (InStroke)
+        {
+            if (e.Pointer == _pen) ExtendStroke(point);
+            e.Handled = true;
+            return;
+        }
         if (_editorDrag >= 0)
         {
             EditorMoved?.Invoke(_editorDrag, WorldAt(point));
@@ -151,14 +164,15 @@ internal sealed partial class MapCanvas
             return;
         }
         var floor = FloorAt(point);
-        var door = floor == null ? DoorAt(point) : null;
+        var door = floor == null && !Drawing ? DoorAt(point) : null;
         if (floor != _hoverFloor || !ReferenceEquals(_hoverDoor, door))
         {
             _hoverFloor = floor;
             _hoverDoor = door;
             InvalidateVisual();
         }
-        Cursor = floor != null || door != null || (!EditorEnabled && TaskRequested != null && TaskAt(point) != null)
+        Cursor = Drawing && floor == null ? PenCursor :
+            floor != null || door != null || (!EditorEnabled && TaskRequested != null && TaskAt(point) != null)
             ? HandCursor : Cursor.Default;
     }
 
@@ -168,12 +182,18 @@ internal sealed partial class MapCanvas
         _editorDrag = -1;
         _pressedDoor = null;
         _pressedTask = null;
-        Cursor = _hoverDoor != null || _hoverFloor != null ? HandCursor : Cursor.Default;
+        Cursor = _hoverDoor != null || _hoverFloor != null ? HandCursor : Drawing ? PenCursor : Cursor.Default;
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (InStroke)
+        {
+            if (e.Pointer == _pen && e.InitialPressMouseButton == MouseButton.Left) FinishStroke(PositionOf(e));
+            e.Handled = true;
+            return;
+        }
         if (!_dragging && _editorDrag < 0) return;
         var p = PositionOf(e);
         var click = _dragging && !_dragMoved && Math.Abs(p.X - _dragStart.X) + Math.Abs(p.Y - _dragStart.Y) < 3;
@@ -188,6 +208,7 @@ internal sealed partial class MapCanvas
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
+        if (_pen == e.Pointer) CancelStroke();
         EndCapture();
         base.OnPointerCaptureLost(e);
     }
